@@ -13,6 +13,11 @@ const pesanError = ref('');
 const namaSheet = ref('');
 const bulanDipilih = ref(new Date().toISOString().slice(0, 7)); // YYYY-MM
 
+const modalHapus = ref(null); // { id, nama } | null
+const sedangHapus = ref(false);
+const modalAksesDitolak = ref(false);
+const emailDitolak = ref('');
+
 const EMAIL_DIIZINKAN = (import.meta.env.VITE_ALLOWED_EMAILS || '')
   .split(',')
   .map((e) => e.trim().toLowerCase())
@@ -66,18 +71,24 @@ async function cekUser(currentUser) {
 
   const email = (currentUser.email || '').toLowerCase();
   if (!whitelist.includes(email)) {
-    alert('Maaf, aplikasi ini khusus pribadi.');
+    emailDitolak.value = currentUser.email || email;
+    modalAksesDitolak.value = true;
     await supabase.auth.signOut();
     user.value = null;
+    daftarTransaksi.value = [];
+    namaSheet.value = '';
     return;
   }
 
+  modalAksesDitolak.value = false;
+  emailDitolak.value = '';
   user.value = currentUser;
   await ambilData();
 }
 
 async function loginGoogle() {
   pesanError.value = '';
+  modalAksesDitolak.value = false;
   if (!supabaseSiap) {
     pesanError.value =
       'VITE_SUPABASE_URL kosong di build. Set secret di repo → Actions secrets, lalu deploy ulang.';
@@ -125,16 +136,33 @@ async function ambilData() {
   }
 }
 
-async function hapusTransaksi(row) {
+function mintaHapusTransaksi(row) {
   if (!row?.id) return;
-  if (!confirm(`Hapus "${row.nama}" dari Excel?`)) return;
+  modalHapus.value = { id: row.id, nama: row.nama || 'transaksi ini' };
+}
 
+function tutupModalHapus() {
+  if (sedangHapus.value) return;
+  modalHapus.value = null;
+}
+
+async function konfirmasiHapus() {
+  if (!modalHapus.value?.id) return;
+  sedangHapus.value = true;
+  pesanError.value = '';
   try {
-    await gasHapusBaris(bulanDipilih.value, row.id);
+    await gasHapusBaris(bulanDipilih.value, modalHapus.value.id);
+    modalHapus.value = null;
     await ambilData();
   } catch (err) {
     pesanError.value = 'Gagal menghapus: ' + err.message;
+  } finally {
+    sedangHapus.value = false;
   }
+}
+
+function tutupModalAkses() {
+  modalAksesDitolak.value = false;
 }
 </script>
 
@@ -169,8 +197,54 @@ async function hapusTransaksi(row) {
       <LaporanBulanan
         :transaksi="daftarTransaksi"
         :loading="sedangMuatData"
-        @hapus="hapusTransaksi"
+        @hapus="mintaHapusTransaksi"
       />
+    </div>
+
+    <!-- Modal: akses ditolak -->
+    <div
+      v-if="modalAksesDitolak"
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-akses-title"
+      @click.self="tutupModalAkses"
+    >
+      <div class="modal-card">
+        <h3 id="modal-akses-title">Akses ditolak</h3>
+        <p class="modal-body">
+          Aplikasi ini hanya untuk pemilik aplikasi ini.
+        </p>
+        <p v-if="emailDitolak" class="modal-meta">Akun: {{ emailDitolak }}</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-confirm" @click="tutupModalAkses">Mengerti</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: konfirmasi hapus -->
+    <div
+      v-if="modalHapus"
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-hapus-title"
+      @click.self="tutupModalHapus"
+    >
+      <div class="modal-card">
+        <h3 id="modal-hapus-title">Hapus transaksi?</h3>
+        <p class="modal-body">
+          Hapus <strong>“{{ modalHapus.nama }}”</strong> dari Excel?
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" :disabled="sedangHapus" @click="tutupModalHapus">
+            Batal
+          </button>
+          <button type="button" class="btn-danger" :disabled="sedangHapus" @click="konfirmasiHapus">
+            {{ sedangHapus ? 'Menghapus…' : 'Ya, hapus' }}
+          </button>
+        </div>
+      </div>
     </div>
   </main>
 </template>
