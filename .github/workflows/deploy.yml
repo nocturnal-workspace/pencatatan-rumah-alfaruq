@@ -30,6 +30,25 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Verify Pages secrets
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Secret VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY kosong. Isi di Settings → Secrets and variables → Actions, lalu Re-run workflow."
+            exit 1
+          fi
+          if ! echo "$VITE_SUPABASE_URL" | grep -Eq '^https://[a-z0-9-]+\.supabase\.co/?$'; then
+            echo "::error::VITE_SUPABASE_URL harus berbentuk https://xxxx.supabase.co"
+            exit 1
+          fi
+          if echo "$VITE_SUPABASE_URL" | grep -Eqi 'localhost|127\.0\.0\.1|invalid\.supabase'; then
+            echo "::error::VITE_SUPABASE_URL tidak valid untuk production."
+            exit 1
+          fi
+          echo "Supabase secrets OK"
+
       - name: Build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

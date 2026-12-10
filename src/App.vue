@@ -21,9 +21,23 @@ const EMAIL_DIIZINKAN = (import.meta.env.VITE_ALLOWED_EMAILS || '')
 const FALLBACK_EMAILS = ['email.suami@gmail.com', 'email.istri@gmail.com'];
 const whitelist = EMAIL_DIIZINKAN.length ? EMAIL_DIIZINKAN : FALLBACK_EMAILS;
 
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+const supabaseSiap = Boolean(
+  supabaseUrl
+  && /^https:\/\//i.test(supabaseUrl)
+  && !/invalid\.supabase\.co|localhost|127\.0\.0\.1/i.test(supabaseUrl)
+);
+
 let authSubscription = null;
 
 onMounted(async () => {
+  if (!supabaseSiap) {
+    pesanError.value =
+      'Konfigurasi Supabase belum masuk build Pages. Isi GitHub Actions secret VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY, lalu Re-run workflow Deploy.';
+    sedangCekSesi.value = false;
+    return;
+  }
+
   const { data } = await supabase.auth.getSession();
   await cekUser(data.session?.user);
   sedangCekSesi.value = false;
@@ -64,6 +78,12 @@ async function cekUser(currentUser) {
 
 async function loginGoogle() {
   pesanError.value = '';
+  if (!supabaseSiap) {
+    pesanError.value =
+      'VITE_SUPABASE_URL kosong di build. Set secret di repo → Actions secrets, lalu deploy ulang.';
+    return;
+  }
+
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
