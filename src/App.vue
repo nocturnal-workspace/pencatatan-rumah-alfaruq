@@ -152,13 +152,17 @@ async function hapusTransaksi(row) {
     </div>
 
     <div v-else>
-      <header>
-        <span>Halo, {{ user.email }}</span>
-        <input type="month" v-model="bulanDipilih" />
-        <button type="button" class="btn-ghost" @click="logout">Keluar</button>
+      <header class="app-header">
+        <div class="app-header-user">
+          <span class="app-header-label">Halo</span>
+          <strong class="app-header-email" :title="user.email">{{ user.email }}</strong>
+          <span v-if="namaSheet" class="app-header-sheet">{{ namaSheet }}</span>
+        </div>
+        <div class="app-header-tools">
+          <input type="month" v-model="bulanDipilih" aria-label="Pilih bulan" />
+          <button type="button" class="btn-ghost" @click="logout">Keluar</button>
+        </div>
       </header>
-
-      <p v-if="namaSheet" class="hint sheet-name">Sheet: {{ namaSheet }}</p>
       <p v-if="pesanError" class="error-text banner">{{ pesanError }}</p>
 
       <InputTransaksi :userEmail="user.email" @tersimpan="ambilData" />

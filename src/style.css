@@ -63,6 +63,65 @@ body {
   color: var(--ink);
 }
 
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-header-user {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.app-header-label {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.app-header-email {
+  font-size: 0.95rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-header-sheet {
+  font-size: 0.85rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.app-header-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  flex: 0 1 auto;
+}
+
+.app-header-tools input[type="month"] {
+  min-width: 0;
+  flex: 1 1 140px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+  background: #fff;
+}
+
+.app-header-tools .btn-ghost {
+  flex: 0 0 auto;
+}
+
+.laporan-mobile {
+  display: none;
+}
+
 .ok-text {
   color: #047857;
   margin: 0.75rem 0 0;
@@ -378,7 +437,7 @@ button:disabled {
 
 .ringkasan {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 0.6rem;
   margin-bottom: 1rem;
 }
@@ -427,12 +486,127 @@ button:disabled {
 }
 
 @media (max-width: 720px) {
+  .container {
+    padding: 0.85rem 0.7rem 2rem;
+  }
+
+  .card {
+    padding: 1rem;
+    border-radius: 12px;
+  }
+
+  .login-box {
+    margin-top: 8vh;
+    padding: 1.5rem 1rem;
+  }
+
+  header.app-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.7rem;
+  }
+
+  .app-header-tools {
+    width: 100%;
+  }
+
+  .app-header-tools input[type="month"] {
+    flex: 1 1 auto;
+  }
+
+  .app-header-tools .btn-ghost {
+    flex: 0 0 auto;
+  }
+
+  .actions {
+    flex-direction: column;
+  }
+
+  .actions > button,
+  .actions > .btn-upload {
+    width: 100%;
+    justify-content: center;
+  }
+
   .struk-fields {
     grid-template-columns: 1fr;
   }
 
-  header {
+  .antrian-head {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .antrian-head .btn-confirm {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .ringkasan {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .laporan-desktop {
+    display: none;
+  }
+
+  .laporan-mobile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .trx-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0.75rem 0.85rem;
+    background: #faf9f6;
+  }
+
+  .trx-card-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .trx-kat {
+    text-align: right;
+  }
+
+  .trx-nama {
+    display: block;
+    font-size: 0.98rem;
+    line-height: 1.35;
+    word-break: break-word;
+    margin-bottom: 0.55rem;
+  }
+
+  .trx-card-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .trx-harga {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .scan-progress-head {
+    flex-wrap: wrap;
+  }
+
+  .scan-pct {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .ringkasan {
+    grid-template-columns: 1fr;
   }
 }
