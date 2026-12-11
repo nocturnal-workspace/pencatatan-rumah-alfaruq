@@ -25,8 +25,8 @@ function doGet(e) {
   return jsonOut_({
     ok: true,
     bridge: "website",
-    version: 4,
-    hint: "doPost aktif. Auth Supabase; data Excel via GAS.",
+    version: 5,
+    hint: "doPost aktif. Auth Supabase; data Excel via GAS. Support notify.",
   });
 }
 
@@ -58,7 +58,7 @@ function doPost(e) {
   }
 
   return jsonOut_({
-    error: "Bukan aksi website dan bukan update Telegram. Kirim action=ping|scan|simpan|laporan|hapus.",
+    error: "Bukan aksi website dan bukan update Telegram. Kirim action=ping|scan|simpan|laporan|hapus|notify.",
   });
 }
 
@@ -68,7 +68,7 @@ function handleWebsiteRequest_(body) {
   }
 
   if (body.action === "ping") {
-    return jsonOut_({ ok: true, bridge: "website", version: 4 });
+    return jsonOut_({ ok: true, bridge: "website", version: 5 });
   }
 
   if (body.action === "scan" || (body.data && body.mimeType)) {
@@ -105,7 +105,67 @@ function handleWebsiteRequest_(body) {
     }
   }
 
+  if (body.action === "notify") {
+    try {
+      return jsonOut_(notifyPasanganWebsite_(body));
+    } catch (err) {
+      return jsonOut_({ error: String(err.message || err) });
+    }
+  }
+
   return jsonOut_({ error: "Aksi tidak dikenal: " + (body.action || "(kosong)") });
+}
+
+/**
+ * Kirim email (Gmail akun pemilik GAS) ke pasangan.
+ * Opsional: Script Property TELEGRAM_CHAT_ID_PASANGAN + TELEGRAM_BOT_TOKEN → kirim Telegram juga.
+ */
+function notifyPasanganWebsite_(body) {
+  const toEmail = String(body.toEmail || "").trim();
+  if (!toEmail || toEmail.indexOf("@") < 0) {
+    throw new Error("toEmail pasangan tidak valid");
+  }
+
+  const subject = String(body.subject || "Catatan pengeluaran baru");
+  const bodyText = String(body.body || "Pasangan baru saja mencatat pengeluaran.");
+  const fromLabel = String(body.fromLabel || body.fromEmail || "Pasangan");
+
+  GmailApp.sendEmail(toEmail, subject, bodyText, {
+    name: "Catat Pengeluaran Rumah",
+    replyTo: String(body.fromEmail || ""),
+  });
+
+  let telegram = null;
+  const botToken = prop_("TELEGRAM_BOT_TOKEN") || prop_("BOT_TOKEN") || "";
+  const chatId = prop_("TELEGRAM_CHAT_ID_PASANGAN") || "";
+  if (botToken && chatId) {
+    try {
+      const teks =
+        "📒 " + fromLabel + " mencatat pengeluaran\n" +
+        bodyText;
+      const url =
+        "https://api.telegram.org/bot" + botToken + "/sendMessage";
+      UrlFetchApp.fetch(url, {
+        method: "post",
+        contentType: "application/json",
+        payload: JSON.stringify({
+          chat_id: chatId,
+          text: teks,
+        }),
+        muteHttpExceptions: true,
+      });
+      telegram = { ok: true };
+    } catch (err) {
+      telegram = { error: String(err.message || err) };
+    }
+  }
+
+  return {
+    ok: true,
+    emailed: toEmail,
+    telegram: telegram,
+    bridge: "website",
+  };
 }
 
 function namaSheetDariBulan_(ym) {

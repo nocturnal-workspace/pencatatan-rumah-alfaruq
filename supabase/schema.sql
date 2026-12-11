@@ -59,3 +59,38 @@ create policy "family_delete" on public.transaksi
 -- Realtime: Dashboard → Database → Publications → supabase_realtime → centang tabel transaksi
 -- atau jalankan:
 -- alter publication supabase_realtime add table public.transaksi;
+
+-- Notifikasi pasangan (Realtime + toast/browser notification)
+create table if not exists public.partner_notifications (
+  id uuid primary key default gen_random_uuid(),
+  from_email text not null,
+  to_email text not null,
+  title text not null,
+  body text not null,
+  bulan text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists partner_notifications_to_email_idx
+  on public.partner_notifications (to_email, created_at desc);
+
+alter table public.partner_notifications enable row level security;
+
+drop policy if exists "partner_notif_select" on public.partner_notifications;
+drop policy if exists "partner_notif_insert" on public.partner_notifications;
+
+create policy "partner_notif_select" on public.partner_notifications
+  for select to authenticated
+  using (
+    public.is_family_member()
+    and lower(to_email) = lower(auth.jwt() ->> 'email')
+  );
+
+create policy "partner_notif_insert" on public.partner_notifications
+  for insert to authenticated
+  with check (
+    public.is_family_member()
+    and lower(from_email) = lower(auth.jwt() ->> 'email')
+  );
+
+-- alter publication supabase_realtime add table public.partner_notifications;

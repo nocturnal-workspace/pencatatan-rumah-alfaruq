@@ -117,6 +117,21 @@ export function gasHapusBaris(bulanYm, row) {
   });
 }
 
+/** Email / Telegram ke pasangan setelah pencatatan. */
+export function gasNotifyPasangan(payload) {
+  return panggilGas({
+    action: 'notify',
+    toEmail: payload.toEmail,
+    fromEmail: payload.fromEmail || '',
+    fromLabel: payload.fromLabel || '',
+    subject: payload.subject,
+    body: payload.body,
+    bulan: payload.bulan || '',
+    jumlah: payload.jumlah ?? null,
+    total: payload.total ?? null,
+  });
+}
+
 export function tanggalDariGemini(teks) {
   if (!teks) return new Date().toISOString();
   if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(teks)) {

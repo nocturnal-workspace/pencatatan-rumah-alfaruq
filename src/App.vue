@@ -1,15 +1,27 @@
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue';
+import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { supabase } from './lib/supabase';
 import { gasTersedia, gasAmbilLaporan, gasHapusBaris } from './lib/gas';
+import {
+  ambilFileDariBagikan,
+  urlPunyaShareTarget,
+  bersihkanQueryShareTarget,
+} from './lib/shareTarget';
+import { bacaPengaturan } from './lib/pengaturan';
+import {
+  dengarkanNotifikasiPasangan,
+  tampilkanNotifikasiLokal,
+} from './lib/partnerNotify';
 import InputTransaksi from './components/InputTransaksi.vue';
 import LaporanBulanan from './components/LaporanBulanan.vue';
+import Pengaturan from './components/Pengaturan.vue';
 
 const user = ref(null);
 const sedangCekSesi = ref(true);
 const daftarTransaksi = ref([]);
 const sedangMuatData = ref(false);
 const pesanError = ref('');
+const pesanInfo = ref('');
 const namaSheet = ref('');
 const bulanDipilih = ref(new Date().toISOString().slice(0, 7)); // YYYY-MM
 
@@ -17,6 +29,9 @@ const modalHapus = ref(null); // { id, nama } | null
 const sedangHapus = ref(false);
 const modalAksesDitolak = ref(false);
 const emailDitolak = ref('');
+const modalPengaturan = ref(false);
+const inputRef = ref(null);
+const toastPasangan = ref(null);
 
 const EMAIL_DIIZINKAN = (import.meta.env.VITE_ALLOWED_EMAILS || '')
   .split(',')
@@ -34,6 +49,8 @@ const supabaseSiap = Boolean(
 );
 
 let authSubscription = null;
+let stopDengarNotif = null;
+let toastTimer = null;
 
 onMounted(async () => {
   if (!supabaseSiap) {
@@ -55,6 +72,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   authSubscription?.unsubscribe();
+  stopDengarNotif?.();
+  if (toastTimer) clearTimeout(toastTimer);
 });
 
 watch(bulanDipilih, () => {
@@ -62,6 +81,9 @@ watch(bulanDipilih, () => {
 });
 
 async function cekUser(currentUser) {
+  stopDengarNotif?.();
+  stopDengarNotif = null;
+
   if (!currentUser) {
     user.value = null;
     daftarTransaksi.value = [];
@@ -84,6 +106,69 @@ async function cekUser(currentUser) {
   emailDitolak.value = '';
   user.value = currentUser;
   await ambilData();
+  pasangPendengarNotif(email);
+  await nextTick();
+  await prosesShareTargetJikaAda();
+}
+
+function pasangPendengarNotif(email) {
+  stopDengarNotif = dengarkanNotifikasiPasangan(email, async (row) => {
+    const set = bacaPengaturan();
+    toastPasangan.value = {
+      title: row.title || 'Catatan dari pasangan',
+      body: row.body || '',
+    };
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastPasangan.value = null;
+    }, 8000);
+
+    if (set.notifikasiBrowser) {
+      await tampilkanNotifikasiLokal({
+        title: row.title || 'Catatan dari pasangan',
+        body: row.body || '',
+        tag: `partner-${row.id || Date.now()}`,
+      });
+    }
+  });
+}
+
+async function prosesShareTargetJikaAda() {
+  const dariQuery = urlPunyaShareTarget();
+
+  if (!user.value) {
+    if (dariQuery) {
+      pesanInfo.value =
+        'Login dulu — bukti dari Bagikan masih menunggu dan akan diproses otomatis setelah masuk.';
+    }
+    return;
+  }
+
+  let paket = null;
+  try {
+    paket = await ambilFileDariBagikan();
+  } catch {
+    paket = null;
+  }
+  bersihkanQueryShareTarget();
+
+  if (!paket?.files?.length) {
+    if (dariQuery) {
+      pesanInfo.value = 'Tidak ada file dari Bagikan. Coba bagikan ulang bukti transfer.';
+    }
+    return;
+  }
+
+  pesanInfo.value = `Menerima ${paket.files.length} bukti dari Bagikan…`;
+  try {
+    await inputRef.value?.prosesFileDariBagikan?.(paket.files);
+    pesanInfo.value = 'Bukti dari Bagikan sudah diproses.';
+    setTimeout(() => {
+      if (pesanInfo.value.startsWith('Bukti dari Bagikan')) pesanInfo.value = '';
+    }, 4000);
+  } catch (err) {
+    pesanError.value = err.message || 'Gagal memproses Bagikan.';
+  }
 }
 
 async function loginGoogle() {
@@ -105,6 +190,8 @@ async function loginGoogle() {
 }
 
 async function logout() {
+  stopDengarNotif?.();
+  stopDengarNotif = null;
   await supabase.auth.signOut();
   user.value = null;
   daftarTransaksi.value = [];
@@ -177,6 +264,7 @@ function tutupModalAkses() {
       <p class="hint">Login Google hanya untuk Anda & pasangan (Supabase Auth). Data tetap di Excel.</p>
       <button @click="loginGoogle">Masuk dengan Google</button>
       <p v-if="pesanError" class="error-text">{{ pesanError }}</p>
+      <p v-if="pesanInfo" class="ok-text">{{ pesanInfo }}</p>
     </div>
 
     <div v-else>
@@ -188,18 +276,39 @@ function tutupModalAkses() {
         </div>
         <div class="app-header-tools">
           <input type="month" v-model="bulanDipilih" aria-label="Pilih bulan" />
+          <button type="button" class="btn-ghost" @click="modalPengaturan = true">
+            Pengaturan
+          </button>
           <button type="button" class="btn-ghost" @click="logout">Keluar</button>
         </div>
       </header>
       <p v-if="pesanError" class="error-text banner">{{ pesanError }}</p>
+      <p v-if="pesanInfo" class="ok-text banner">{{ pesanInfo }}</p>
 
-      <InputTransaksi :userEmail="user.email" @tersimpan="ambilData" />
+      <div v-if="toastPasangan" class="partner-toast" role="status">
+        <strong>{{ toastPasangan.title }}</strong>
+        <p>{{ toastPasangan.body }}</p>
+      </div>
+
+      <InputTransaksi
+        ref="inputRef"
+        :userEmail="user.email"
+        :bulanDipilih="bulanDipilih"
+        @tersimpan="ambilData"
+      />
       <LaporanBulanan
         :transaksi="daftarTransaksi"
         :loading="sedangMuatData"
         @hapus="mintaHapusTransaksi"
       />
     </div>
+
+    <Pengaturan
+      :open="modalPengaturan"
+      :userEmail="user?.email || ''"
+      :whitelist="whitelist"
+      @close="modalPengaturan = false"
+    />
 
     <!-- Modal: akses ditolak -->
     <div

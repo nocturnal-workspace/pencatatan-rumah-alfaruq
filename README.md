@@ -118,13 +118,42 @@ zakat 100rb ibd
 
 Singkatan: `keb` / `kei` / `tab` / `ibd`.
 
+## Advance: Bagikan dari bank (Share Target)
+
+Teknologi: **PWA + Web Share Target API** (Chrome/Android). Setelah app terpasang di HP, bukti transfer di app bank → **Bagikan → Catat** → file masuk langsung (loading scan Gemini), tanpa download manual.
+
+1. Buka situs di Chrome Android → **Pengaturan** di app → **Instal Catat ke HP** (atau menu ⋮ → Install app).
+2. Update GAS: tempel ulang `gas/website-bridge.gs` (ada `action: notify`) → **Deploy → New version**.
+3. Bagikan foto/PDF bukti dari bank ke **Catat**.
+4. Opsional di Pengaturan: **Auto-simpan hasil Bagikan**.
+
+> iOS Safari belum mendukung Share Target seperti Android. Di iPhone tetap bisa upload biasa / multi-scan.
+
+## Notifikasi ke pasangan
+
+Setelah catatan tersimpan:
+
+| Saluran | Cara kerja |
+|---------|------------|
+| **Email** | GAS `GmailApp.sendEmail` ke email pasangan (Pengaturan) |
+| **In-app / browser** | Tabel Supabase `partner_notifications` + Realtime + Notification API |
+| **Telegram** (opsional) | Script Property `TELEGRAM_CHAT_ID_PASANGAN` (+ bot token) |
+
+Setup:
+
+1. Isi **2 email** di `VITE_ALLOWED_EMAILS` (suami,istri) dan secrets GitHub.
+2. Supabase SQL Editor → jalankan bagian `partner_notifications` di [`supabase/schema.sql`](supabase/schema.sql) (lengkapkan `is_family_member` dengan email istri).
+3. Replication → centang `partner_notifications`.
+4. Di app: **Pengaturan** → pilih peran Suami/Istri → isi email pasangan → aktifkan notifikasi.
+
+Contoh teks: *“Suami telah memasukkan catatan pengeluaran bulan Maret 2026”*.
+
 ## Yang perlu Anda isi sendiri (di luar kode)
 
-1. Kredensial `.env` + secrets GitHub
+1. Kredensial `.env` + secrets GitHub (**dua** email keluarga)
 2. Email asli di `schema.sql` + `VITE_ALLOWED_EMAILS`
-3. Endpoint GAS OCR (jika ingin scan struk) — body JSON: `{ key, mimeType, filename, data }`  
-   Respons boleh: `{ teks: "..." }` / `{ items: [...] }` / `{ nama, total, kategori }`
-
+3. Redeploy GAS bridge v5 (`notify`)
+4. SQL `partner_notifications` + Realtime
 
 ## Deploy URL
 

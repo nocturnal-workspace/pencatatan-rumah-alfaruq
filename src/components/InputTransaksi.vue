@@ -2,11 +2,14 @@
 import { ref, computed, onUnmounted } from 'vue';
 import { parseMultiBaris, formatRupiah, KATEGORI, cariKategori, tebakKategori } from '../utils/parser';
 import { gasTersedia, gasScanStruk, gasSimpanKeExcel, tanggalDariGemini } from '../lib/gas';
+import { bacaPengaturan } from '../lib/pengaturan';
+import { beritahuPasanganSetelahCatat } from '../lib/partnerNotify';
 
-defineProps({
+const props = defineProps({
   userEmail: { type: String, required: true },
+  bulanDipilih: { type: String, default: '' },
 });
-const emit = defineEmits(['tersimpan']);
+const emit = defineEmits(['tersimpan', 'share-selesai']);
 
 const teksInput = ref('');
 const antrianStruk = ref([]);
@@ -198,6 +201,111 @@ async function simpanKeExcel(items) {
   return gasSimpanKeExcel(payload);
 }
 
+async function setelahTersimpan(items) {
+  const total = items.reduce((s, i) => s + (Number(i.harga) || 0), 0);
+  try {
+    await beritahuPasanganSetelahCatat({
+      userEmail: props.userEmail,
+      bulanYm: props.bulanDipilih || new Date().toISOString().slice(0, 7),
+      jumlahItem: items.length,
+      totalNominal: total,
+      contohNama: items[0]?.nama || '',
+    });
+  } catch {
+    /* notifikasi gagal jangan ganggu simpan */
+  }
+}
+
+async function scanDaftarFile(files, { dariBagikan = false } = {}) {
+  const list = Array.from(files || []).filter(Boolean);
+  if (!list.length) return { sukses: 0, gagal: [] };
+
+  if (!excelSiap) {
+    throw new Error('Scan butuh GAS bridge (VITE_GAS_API_URL).');
+  }
+
+  sedangLoading.value = true;
+  pesanError.value = '';
+  pesanSukses.value = '';
+
+  let sukses = 0;
+  const gagal = [];
+  const sebelum = antrianStruk.value.length;
+
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const file = list[i];
+      mulaiProgresScan(file.name, i + 1, list.length);
+      if (dariBagikan) {
+        tahapScan.value = 'Bukti dari Bagikan — diproses…';
+      }
+
+      try {
+        const base64 = await fileToBase64(file);
+        tahapScan.value = dariBagikan
+          ? 'Bagikan: Gemini membaca bukti…'
+          : 'Gemini membaca isi struk…';
+        const data = await gasScanStruk({
+          mimeType: file.type || 'image/jpeg',
+          data: base64,
+          filename: file.name,
+        });
+        masukkanHasilScan(data);
+        sukses += 1;
+        progresScan.value = 100;
+        tahapScan.value = dariBagikan
+          ? `Bagikan selesai ${i + 1}/${list.length}`
+          : `Selesai struk ${i + 1}/${list.length}`;
+        resetTimerProgres();
+      } catch (err) {
+        gagal.push(`${file.name}: ${err.message || 'gagal'}`);
+      }
+    }
+
+    if (sukses > 0 && !gagal.length) {
+      tutupProgresScan(
+        dariBagikan
+          ? `Bagikan terproses — ${sukses} bukti siap`
+          : `Selesai — ${sukses} struk siap dikonfirmasi`
+      );
+      pesanSukses.value = dariBagikan
+        ? `${sukses} bukti dari Bagikan sudah terbaca.`
+        : `${sukses} struk terbaca — cek antrian lalu simpan ke Excel.`;
+    } else if (sukses > 0 && gagal.length) {
+      tutupProgresScan(`Selesai sebagian — ${sukses} ok, ${gagal.length} gagal`);
+      pesanSukses.value = `${sukses} file terbaca.`;
+      pesanError.value = `Gagal (${gagal.length}): ${gagal.join(' | ')}`;
+    } else {
+      tutupProgresScan(dariBagikan ? 'Bagikan gagal diproses' : 'Gagal memproses semua file');
+      pesanError.value = gagal.join(' | ') || 'Gagal memproses file.';
+    }
+
+    const set = bacaPengaturan();
+    if (
+      dariBagikan &&
+      set.autoSimpanBagikan &&
+      antrianStruk.value.length > sebelum
+    ) {
+      await konfirmasiSemua();
+    }
+  } finally {
+    sedangLoading.value = false;
+  }
+
+  return { sukses, gagal };
+}
+
+/** Dipanggil App saat Share Target mengirim file. */
+async function prosesFileDariBagikan(files) {
+  const hasil = await scanDaftarFile(files, { dariBagikan: true });
+  emit('share-selesai', hasil);
+  return hasil;
+}
+
+defineExpose({
+  prosesFileDariBagikan,
+});
+
 async function simpanManual() {
   if (!semuaValid.value) return;
   sedangLoading.value = true;
@@ -217,6 +325,7 @@ async function simpanManual() {
     teksInput.value = '';
     tutupProgresSimpan(`Tersimpan di Excel (${excel.bulan || 'OK'})`);
     pesanSukses.value = `${items.length} catatan masuk Excel (${excel.bulan || 'sheet bulanan'}).`;
+    await setelahTersimpan(items);
     emit('tersimpan');
   } catch (err) {
     tutupProgresSimpan('Gagal menyimpan ke Excel', false);
@@ -230,55 +339,11 @@ async function handleFileUpload(event) {
   const files = Array.from(event.target.files || []).filter(Boolean);
   if (!files.length) return;
 
-  if (!excelSiap) {
-    pesanError.value = 'Scan butuh GAS bridge (VITE_GAS_API_URL).';
-    event.target.value = '';
-    return;
-  }
-
-  sedangLoading.value = true;
-  pesanError.value = '';
-  pesanSukses.value = '';
-
-  let sukses = 0;
-  const gagal = [];
-
   try {
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      mulaiProgresScan(file.name, i + 1, files.length);
-
-      try {
-        const base64 = await fileToBase64(file);
-        tahapScan.value = 'Gemini membaca isi struk…';
-        const data = await gasScanStruk({
-          mimeType: file.type || 'image/jpeg',
-          data: base64,
-          filename: file.name,
-        });
-        masukkanHasilScan(data);
-        sukses += 1;
-        progresScan.value = 100;
-        tahapScan.value = `Selesai struk ${i + 1}/${files.length}`;
-        resetTimerProgres();
-      } catch (err) {
-        gagal.push(`${file.name}: ${err.message || 'gagal'}`);
-      }
-    }
-
-    if (sukses > 0 && !gagal.length) {
-      tutupProgresScan(`Selesai — ${sukses} struk siap dikonfirmasi`);
-      pesanSukses.value = `${sukses} struk terbaca — cek antrian lalu simpan ke Excel.`;
-    } else if (sukses > 0 && gagal.length) {
-      tutupProgresScan(`Selesai sebagian — ${sukses} ok, ${gagal.length} gagal`);
-      pesanSukses.value = `${sukses} struk terbaca.`;
-      pesanError.value = `Gagal (${gagal.length}): ${gagal.join(' | ')}`;
-    } else {
-      tutupProgresScan('Gagal memproses semua file');
-      pesanError.value = gagal.join(' | ') || 'Gagal memproses file.';
-    }
+    await scanDaftarFile(files);
+  } catch (err) {
+    pesanError.value = err.message;
   } finally {
-    sedangLoading.value = false;
     event.target.value = '';
   }
 }
@@ -301,6 +366,7 @@ async function konfirmasiSemua() {
     antrianStruk.value = [];
     tutupProgresSimpan(`Semua tersimpan (${excel.bulan || 'OK'})`);
     pesanSukses.value = `${items.length} struk tersimpan di Excel (${excel.bulan || 'OK'}).`;
+    await setelahTersimpan(items);
     emit('tersimpan');
   } catch (err) {
     tutupProgresSimpan('Gagal menyimpan ke Excel', false);
@@ -328,6 +394,7 @@ async function konfirmasiStruk(index) {
     antrianStruk.value.splice(index, 1);
     tutupProgresSimpan(`Tersimpan di Excel (${excel.bulan || 'OK'})`);
     pesanSukses.value = `Struk tersimpan di Excel (${excel.bulan || 'OK'}).`;
+    await setelahTersimpan([item]);
     emit('tersimpan');
   } catch (err) {
     tutupProgresSimpan('Gagal menyimpan ke Excel', false);
@@ -354,8 +421,8 @@ function fileToBase64(file) {
   <div class="card">
     <h3>Catat Pengeluaran</h3>
     <p class="hint">
-      Sama seperti Telegram: ketik cepat atau scan struk (Gemini).
-      <strong>Data masuk Excel/Sheet</strong>. Supabase hanya untuk login Anda & istri.
+      Ketik cepat, scan struk, atau <strong>Bagikan</strong> bukti dari app bank (setelah instal PWA di Pengaturan).
+      Data masuk Excel/Sheet.
     </p>
 
     <textarea
