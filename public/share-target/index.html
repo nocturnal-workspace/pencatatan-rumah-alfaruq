@@ -3,24 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="refresh" content="0;url=../?share-target=1" />
-    <title>Bagikan → Catat</title>
+    <title>Memproses Bagikan…</title>
     <style>
       body {
-        font-family: system-ui, sans-serif;
+        margin: 0;
+        min-height: 100vh;
         display: grid;
         place-items: center;
-        min-height: 100vh;
-        margin: 0;
-        background: #f3f0ea;
-        color: #1c1a17;
+        font-family: system-ui, sans-serif;
+        background: #0f766e;
+        color: #fff;
+        text-align: center;
+        padding: 1.5rem;
       }
+      .spin {
+        width: 2rem;
+        height: 2rem;
+        border: 3px solid rgba(255,255,255,.35);
+        border-top-color: #fff;
+        border-radius: 50%;
+        margin: 0 auto .85rem;
+        animation: s .7s linear infinite;
+      }
+      @keyframes s { to { transform: rotate(360deg); } }
     </style>
   </head>
   <body>
-    <p>Menerima bukti… membuka Catat Pengeluaran.</p>
+    <div>
+      <div class="spin" aria-hidden="true"></div>
+      <p><strong>Menerima bukti…</strong></p>
+      <p style="opacity:.85;font-size:.9rem">Jika tidak berpindah otomatis, buka aplikasi Catat.</p>
+    </div>
     <script>
-      location.replace('../?share-target=1');
+      // Fallback jika POST tidak ditangkap SW (service worker lama / belum aktif).
+      // File sudah hilang di kasus ini — arahkan user ke app dengan flag.
+      location.replace('../?share-target=1&share-files=0&share-error=1');
     </script>
   </body>
 </html>

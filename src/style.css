@@ -778,3 +778,51 @@ button:disabled {
 .error-text.banner {
   margin: 0.5rem 0 0.75rem;
 }
+
+/* Overlay saat Bagikan dari bank — terasa “langsung kirim”, bukan sekadar buka app */
+.share-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: rgba(15, 118, 110, 0.92);
+}
+
+.share-overlay-card {
+  max-width: 20rem;
+  text-align: center;
+  color: #fff;
+}
+
+.share-overlay-card .scan-spinner {
+  display: inline-block;
+  width: 2rem;
+  height: 2rem;
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: share-spin 0.7s linear infinite;
+  margin-bottom: 0.85rem;
+}
+
+.share-overlay-card strong {
+  display: block;
+  font-size: 1.05rem;
+  margin-bottom: 0.35rem;
+}
+
+.share-overlay-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  opacity: 0.9;
+}
+
+@keyframes share-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

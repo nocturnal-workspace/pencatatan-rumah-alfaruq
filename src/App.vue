@@ -5,6 +5,7 @@ import { gasTersedia, gasAmbilLaporan, gasHapusBaris } from './lib/gas';
 import {
   ambilFileDariBagikan,
   urlPunyaShareTarget,
+  shareTargetMetaDariUrl,
   bersihkanQueryShareTarget,
 } from './lib/shareTarget';
 import { bacaPengaturan } from './lib/pengaturan';
@@ -32,6 +33,9 @@ const emailDitolak = ref('');
 const modalPengaturan = ref(false);
 const inputRef = ref(null);
 const toastPasangan = ref(null);
+const overlayBagikan = ref(false);
+const overlayBagikanTeks = ref('Memproses bukti dari Bagikan…');
+let sedangProsesShare = false;
 
 const EMAIL_DIIZINKAN = (import.meta.env.VITE_ALLOWED_EMAILS || '')
   .split(',')
@@ -53,10 +57,17 @@ let stopDengarNotif = null;
 let toastTimer = null;
 
 onMounted(async () => {
+  // Langsung tampilkan overlay jika dibuka dari gestur Bagikan
+  if (urlPunyaShareTarget()) {
+    overlayBagikan.value = true;
+    overlayBagikanTeks.value = 'Menerima bukti dari Bagikan…';
+  }
+
   if (!supabaseSiap) {
     pesanError.value =
       'Konfigurasi Supabase belum masuk build Pages. Isi GitHub Actions secret VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY, lalu Re-run workflow Deploy.';
     sedangCekSesi.value = false;
+    overlayBagikan.value = false;
     return;
   }
 
@@ -133,41 +144,92 @@ function pasangPendengarNotif(email) {
   });
 }
 
+async function tungguInputRef(maxMs = 4000) {
+  const start = Date.now();
+  while (Date.now() - start < maxMs) {
+    if (inputRef.value?.prosesFileDariBagikan) return inputRef.value;
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return inputRef.value;
+}
+
 async function prosesShareTargetJikaAda() {
-  const dariQuery = urlPunyaShareTarget();
+  if (sedangProsesShare) return;
+  const meta = shareTargetMetaDariUrl();
+  const dariQuery = meta.aktif;
 
   if (!user.value) {
     if (dariQuery) {
+      overlayBagikan.value = false;
       pesanInfo.value =
         'Login dulu — bukti dari Bagikan masih menunggu dan akan diproses otomatis setelah masuk.';
     }
     return;
   }
 
+  // Selalu cek IndexedDB (bisa tanpa query jika launch_handler focus-existing)
+  sedangProsesShare = true;
+  overlayBagikan.value = true;
+  overlayBagikanTeks.value = 'Menerima bukti dari Bagikan…';
+
   let paket = null;
   try {
-    paket = await ambilFileDariBagikan();
-  } catch {
+    paket = await ambilFileDariBagikan({ retries: dariQuery ? 16 : 3, delayMs: 200 });
+  } catch (err) {
     paket = null;
+    pesanError.value = 'Gagal membaca bukti Bagikan: ' + (err.message || err);
   }
+
   bersihkanQueryShareTarget();
 
-  if (!paket?.files?.length) {
+  if (!paket) {
+    overlayBagikan.value = false;
+    sedangProsesShare = false;
     if (dariQuery) {
-      pesanInfo.value = 'Tidak ada file dari Bagikan. Coba bagikan ulang bukti transfer.';
+      pesanError.value =
+        'Bukti Bagikan tidak tertangkap. Tutup app Catat sepenuhnya, buka sekali dari ikon (agar service worker update), lalu Bagikan ulang sebagai gambar/file (bukan tautan).';
     }
     return;
   }
 
-  pesanInfo.value = `Menerima ${paket.files.length} bukti dari Bagikan…`;
+  if (paket.error && !paket.files?.length) {
+    overlayBagikan.value = false;
+    sedangProsesShare = false;
+    pesanError.value =
+      paket.error ||
+      'Bagikan tidak berisi gambar/PDF. Pilih “Gambar” / file struk, bukan hanya tautan.';
+    return;
+  }
+
+  if (!paket.files?.length) {
+    overlayBagikan.value = false;
+    sedangProsesShare = false;
+    if (dariQuery || meta.adaErrorHint) {
+      pesanError.value =
+        'Tidak ada file dari Bagikan. Pastikan membagikan foto/PDF struk (bukan teks saja).';
+    }
+    return;
+  }
+
+  overlayBagikanTeks.value = `Memproses ${paket.files.length} bukti…`;
   try {
-    await inputRef.value?.prosesFileDariBagikan?.(paket.files);
-    pesanInfo.value = 'Bukti dari Bagikan sudah diproses.';
+    const input = await tungguInputRef();
+    if (!input?.prosesFileDariBagikan) {
+      throw new Error('Form input belum siap. Coba Bagikan ulang.');
+    }
+    await input.prosesFileDariBagikan(paket.files);
+    overlayBagikanTeks.value = 'Selesai — cek antrian di bawah.';
+    pesanInfo.value = `${paket.files.length} bukti dari Bagikan sudah diproses.`;
     setTimeout(() => {
-      if (pesanInfo.value.startsWith('Bukti dari Bagikan')) pesanInfo.value = '';
-    }, 4000);
+      overlayBagikan.value = false;
+      if (pesanInfo.value.includes('Bagikan sudah diproses')) pesanInfo.value = '';
+    }, 900);
   } catch (err) {
+    overlayBagikan.value = false;
     pesanError.value = err.message || 'Gagal memproses Bagikan.';
+  } finally {
+    sedangProsesShare = false;
   }
 }
 
@@ -255,6 +317,14 @@ function tutupModalAkses() {
 
 <template>
   <main class="container">
+    <div v-if="overlayBagikan" class="share-overlay" role="status" aria-live="polite">
+      <div class="share-overlay-card">
+        <span class="scan-spinner" aria-hidden="true"></span>
+        <strong>{{ overlayBagikanTeks }}</strong>
+        <p>Tidak perlu upload ulang — bukti sedang dikirim ke Catat.</p>
+      </div>
+    </div>
+
     <div v-if="sedangCekSesi" class="login-box">
       <p>Memeriksa sesi…</p>
     </div>

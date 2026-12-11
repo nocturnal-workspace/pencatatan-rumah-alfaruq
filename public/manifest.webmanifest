@@ -11,6 +11,9 @@
   "orientation": "portrait-primary",
   "background_color": "#f3f0ea",
   "theme_color": "#0f766e",
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
   "icons": [
     {
       "src": "/pencatatan-rumah-alfaruq/icons/icon-192.png",
@@ -26,7 +29,7 @@
     }
   ],
   "share_target": {
-    "action": "/pencatatan-rumah-alfaruq/share-target",
+    "action": "/pencatatan-rumah-alfaruq/share-target/",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
@@ -36,7 +39,7 @@
       "files": [
         {
           "name": "media",
-          "accept": ["image/*", "application/pdf"]
+          "accept": ["image/*", "application/pdf", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf"]
         }
       ]
     }

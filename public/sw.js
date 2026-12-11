@@ -1,8 +1,9 @@
-/* Service worker: cache ringan + Web Share Target (Bagikan dari bank → upload). */
-const CACHE = 'catat-v1';
+/* Service worker: Web Share Target — simpan bukti ke IndexedDB lalu buka app dengan overlay proses. */
+const CACHE = 'catat-v3';
 const SCOPE_PATH = self.registration.scope;
 const SHARE_DB = 'catat-share-target';
 const SHARE_STORE = 'files';
+const SHARE_KEY = 'pending';
 
 function abs(path) {
   try {
@@ -12,9 +13,14 @@ function abs(path) {
   }
 }
 
+function isShareTargetUrl(url) {
+  const p = (url.pathname || '').replace(/\/+$/, '');
+  return p.endsWith('/share-target') || p.includes('/share-target');
+}
+
 function openShareDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(SHARE_DB, 1);
+    const req = indexedDB.open(SHARE_DB, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(SHARE_STORE)) {
@@ -26,20 +32,38 @@ function openShareDb() {
   });
 }
 
-async function simpanShareFiles(files, meta) {
+async function fileToRecord(file, index) {
+  const blob = file instanceof Blob ? file : null;
+  if (!blob) return null;
+  const buffer = await blob.arrayBuffer();
+  const name =
+    (file && file.name) ||
+    `bukti-${index + 1}.${(blob.type || '').includes('pdf') ? 'pdf' : 'jpg'}`;
+  return {
+    name,
+    type: blob.type || 'application/octet-stream',
+    buffer,
+  };
+}
+
+async function simpanShareFiles(fileList, meta) {
+  const records = [];
+  for (let i = 0; i < fileList.length; i++) {
+    const rec = await fileToRecord(fileList[i], i);
+    if (rec && rec.buffer && rec.buffer.byteLength > 0) records.push(rec);
+  }
+
   const db = await openShareDb();
   const payload = {
-    id: 'pending',
+    id: SHARE_KEY,
     createdAt: Date.now(),
     title: meta.title || '',
     text: meta.text || '',
     url: meta.url || '',
-    files: files.map((f) => ({
-      name: f.name || 'bukti.jpg',
-      type: f.type || 'application/octet-stream',
-      blob: f,
-    })),
+    error: records.length ? '' : 'Tidak ada file gambar/PDF di Bagikan (mungkin hanya teks/tautan).',
+    files: records,
   };
+
   await new Promise((resolve, reject) => {
     const tx = db.transaction(SHARE_STORE, 'readwrite');
     tx.objectStore(SHARE_STORE).put(payload);
@@ -47,9 +71,11 @@ async function simpanShareFiles(files, meta) {
     tx.onerror = () => reject(tx.error);
   });
   db.close();
+  return records.length;
 }
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE).then((cache) =>
       cache.addAll([
@@ -57,46 +83,74 @@ self.addEventListener('install', (event) => {
         abs('./manifest.webmanifest'),
         abs('./icons/icon-192.png'),
       ]).catch(() => undefined)
-    ).then(() => self.skipWaiting())
+    )
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Share Target POST → simpan file → redirect ke app (tanpa buka browser penuh)
-  if (
-    event.request.method === 'POST' &&
-    (url.pathname.endsWith('/share-target') || url.pathname.endsWith('/share-target/'))
-  ) {
+  if (event.request.method === 'POST' && isShareTargetUrl(url)) {
     event.respondWith(
       (async () => {
+        let count = 0;
+        let errMsg = '';
         try {
           const form = await event.request.formData();
-          const media = [
-            ...form.getAll('media'),
-            ...form.getAll('file'),
-            ...form.getAll('files'),
-          ].filter((f) => f && typeof f === 'object' && typeof f.arrayBuffer === 'function');
+          const media = [];
+          for (const key of ['media', 'file', 'files', 'image', 'photos']) {
+            for (const part of form.getAll(key)) {
+              if (part instanceof Blob) media.push(part);
+            }
+          }
+          // Beberapa app mengirim satu entri tanpa nama field standar
+          for (const [, value] of form.entries()) {
+            if (value instanceof Blob && value.size > 0 && !media.includes(value)) {
+              media.push(value);
+            }
+          }
 
-          await simpanShareFiles(media, {
+          count = await simpanShareFiles(media, {
             title: String(form.get('title') || ''),
             text: String(form.get('text') || ''),
             url: String(form.get('url') || ''),
           });
         } catch (err) {
-          console.error('share-target gagal', err);
+          errMsg = String(err && err.message ? err.message : err);
+          try {
+            await simpanShareFiles([], {
+              title: '',
+              text: errMsg,
+              url: '',
+            });
+          } catch (_) {
+            /* ignore */
+          }
         }
-        return Response.redirect(abs('./?share-target=1'), 303);
+
+        const dest = new URL(abs('./'));
+        dest.searchParams.set('share-target', '1');
+        dest.searchParams.set('share-files', String(count));
+        if (errMsg) dest.searchParams.set('share-error', '1');
+        // 303 See Other — wajib untuk Share Target POST → GET app
+        return Response.redirect(dest.toString(), 303);
       })()
+    );
+    return;
+  }
+
+  // Jangan cache dokumen HTML navigasi (supaya share/query & build baru selalu fresh)
+  if (event.request.method === 'GET' && event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match(abs('./')))
     );
     return;
   }
@@ -138,6 +192,10 @@ self.addEventListener('notificationclick', (event) => {
 
 self.addEventListener('message', (event) => {
   const data = event.data || {};
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
   if (data.type === 'SHOW_NOTIFICATION' && data.title) {
     event.waitUntil(
       self.registration.showNotification(data.title, {

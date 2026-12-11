@@ -123,11 +123,13 @@ Singkatan: `keb` / `kei` / `tab` / `ibd`.
 Teknologi: **PWA + Web Share Target API** (Chrome/Android). Setelah app terpasang di HP, bukti transfer di app bank → **Bagikan → Catat** → file masuk langsung (loading scan Gemini), tanpa download manual.
 
 1. Buka situs di Chrome Android → **Pengaturan** di app → **Instal Catat ke HP** (atau menu ⋮ → Install app).
-2. Update GAS: tempel ulang `gas/website-bridge.gs` (ada `action: notify`) → **Deploy → New version**.
-3. Bagikan foto/PDF bukti dari bank ke **Catat**.
-4. Opsional di Pengaturan: **Auto-simpan hasil Bagikan**.
+2. **Penting setelah update:** buka app Catat sekali dari ikon (supaya service worker baru aktif), baru uji Bagikan.
+3. Dari app bank: Bagikan **gambar/PDF** struk (bukan hanya tautan) → pilih **Catat**.
+4. Overlay hijau “Memproses…” muncul → OCR → auto-simpan ke Excel (bisa dimatikan di Pengaturan).
 
-> iOS Safari belum mendukung Share Target seperti Android. Di iPhone tetap bisa upload biasa / multi-scan.
+> Android/Chrome **selalu** membuka PWA saat Bagikan (batasan OS). Yang kita hilangkan adalah kesan “hanya redirect kosong”: file langsung diproses + loading.
+>
+> iOS Safari belum mendukung Share Target. Di iPhone tetap upload biasa.
 
 ## Notifikasi ke pasangan
 
