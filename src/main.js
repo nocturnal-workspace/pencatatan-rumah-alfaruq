@@ -30,11 +30,19 @@ if ('serviceWorker' in navigator) {
         });
       });
 
-      // Setelah SW baru aktif, reload sekali supaya Share Target memakai SW baru
+      // Setelah SW baru aktif, reload sekali supaya Share Target memakai SW baru.
+      // Jangan reload saat mode kilat — layar harus tetap untuk auto-close.
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (refreshing) return;
-        if (new URLSearchParams(location.search).has('share-target')) return;
+        const q = new URLSearchParams(location.search);
+        if (q.get('quick_close') === '1' || q.has('share-target')) return;
+        try {
+          const flag = sessionStorage.getItem('catat-quick-close');
+          if (flag === 'ok' || flag === 'error') return;
+        } catch {
+          /* abaikan */
+        }
         refreshing = true;
         location.reload();
       });

@@ -1,9 +1,8 @@
-/* Service worker: Web Share Target — simpan bukti ke IndexedDB lalu buka app dengan overlay proses. */
-const CACHE = 'catat-v3';
+/* Service worker: Web Share Target — antre bukti di IndexedDB, lalu tutup layar (quick_close). */
+const CACHE = 'catat-v4';
 const SCOPE_PATH = self.registration.scope;
-const SHARE_DB = 'catat-share-target';
-const SHARE_STORE = 'files';
-const SHARE_KEY = 'pending';
+const SHARE_DB = 'ShareQueueDB';
+const SHARE_STORE = 'queue';
 
 function abs(path) {
   try {
@@ -20,11 +19,11 @@ function isShareTargetUrl(url) {
 
 function openShareDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(SHARE_DB, 2);
+    const req = indexedDB.open(SHARE_DB, 1);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(SHARE_STORE)) {
-        db.createObjectStore(SHARE_STORE, { keyPath: 'id' });
+        db.createObjectStore(SHARE_STORE, { keyPath: 'id', autoIncrement: true });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -52,25 +51,26 @@ async function simpanShareFiles(fileList, meta) {
     const rec = await fileToRecord(fileList[i], i);
     if (rec && rec.buffer && rec.buffer.byteLength > 0) records.push(rec);
   }
+  if (!records.length) return 0;
 
   const db = await openShareDb();
-  const payload = {
-    id: SHARE_KEY,
-    createdAt: Date.now(),
-    title: meta.title || '',
-    text: meta.text || '',
-    url: meta.url || '',
-    error: records.length ? '' : 'Tidak ada file gambar/PDF di Bagikan (mungkin hanya teks/tautan).',
-    files: records,
-  };
-
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(SHARE_STORE, 'readwrite');
-    tx.objectStore(SHARE_STORE).put(payload);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(SHARE_STORE, 'readwrite');
+      tx.objectStore(SHARE_STORE).add({
+        createdAt: Date.now(),
+        title: meta.title || '',
+        text: meta.text || '',
+        url: meta.url || '',
+        error: '',
+        files: records,
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
   return records.length;
 }
 
@@ -111,7 +111,6 @@ self.addEventListener('fetch', (event) => {
               if (part instanceof Blob) media.push(part);
             }
           }
-          // Beberapa app mengirim satu entri tanpa nama field standar
           for (const [, value] of form.entries()) {
             if (value instanceof Blob && value.size > 0 && !media.includes(value)) {
               media.push(value);
@@ -123,31 +122,20 @@ self.addEventListener('fetch', (event) => {
             text: String(form.get('text') || ''),
             url: String(form.get('url') || ''),
           });
+          if (!count) errMsg = 'Tidak ada file gambar/PDF di Bagikan.';
         } catch (err) {
           errMsg = String(err && err.message ? err.message : err);
-          try {
-            await simpanShareFiles([], {
-              title: '',
-              text: errMsg,
-              url: '',
-            });
-          } catch (_) {
-            /* ignore */
-          }
         }
 
         const dest = new URL(abs('./'));
-        dest.searchParams.set('share-target', '1');
-        dest.searchParams.set('share-files', String(count));
-        if (errMsg) dest.searchParams.set('share-error', '1');
-        // 303 See Other — wajib untuk Share Target POST → GET app
+        dest.searchParams.set('quick_close', '1');
+        if (errMsg || !count) dest.searchParams.set('share-error', '1');
         return Response.redirect(dest.toString(), 303);
       })()
     );
     return;
   }
 
-  // Jangan cache dokumen HTML navigasi (supaya share/query & build baru selalu fresh)
   if (event.request.method === 'GET' && event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request).catch(() => caches.match(abs('./')))

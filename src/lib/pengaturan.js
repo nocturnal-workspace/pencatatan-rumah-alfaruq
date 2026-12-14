@@ -7,7 +7,7 @@ const DEFAULTS = {
   emailPasangan: '',
   notifikasiPasangan: true,
   notifikasiBrowser: false,
-  // Default ON: Bagikan dari bank langsung disimpan setelah OCR (tanpa konfirmasi antrian)
+  // Default ON: Proses Semua menyimpan bukti yang kategorinya pasti. Yang ragu tetap konfirmasi manual.
   autoSimpanBagikan: true,
 };
 

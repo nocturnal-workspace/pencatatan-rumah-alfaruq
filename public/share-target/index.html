@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Memproses Bagikan…</title>
+    <title>Struk masuk antrian…</title>
     <style>
       body {
         margin: 0;
@@ -31,13 +31,12 @@
   <body>
     <div>
       <div class="spin" aria-hidden="true"></div>
-      <p><strong>Menerima bukti…</strong></p>
-      <p style="opacity:.85;font-size:.9rem">Jika tidak berpindah otomatis, buka aplikasi Catat.</p>
+      <p><strong>Bukti tidak tertangkap — kembali ke aplikasi sebelumnya...</strong></p>
+      <p style="opacity:.85;font-size:.9rem">Jika layar ini tetap terbuka, service worker belum menangkap file.</p>
     </div>
     <script>
-      // Fallback jika POST tidak ditangkap SW (service worker lama / belum aktif).
-      // File sudah hilang di kasus ini — arahkan user ke app dengan flag.
-      location.replace('../?share-target=1&share-files=0&share-error=1');
+      // Fallback jika POST tidak ditangkap SW. File tidak tersimpan — tandai error lalu tutup.
+      location.replace('../?quick_close=1&share-error=1');
     </script>
   </body>
 </html>

@@ -1,9 +1,10 @@
 <script setup>
-import { ref, computed, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { parseMultiBaris, formatRupiah, KATEGORI, cariKategori, tebakKategori } from '../utils/parser';
 import { gasTersedia, gasScanStruk, gasSimpanKeExcel, tanggalDariGemini } from '../lib/gas';
 import { bacaPengaturan } from '../lib/pengaturan';
 import { beritahuPasanganSetelahCatat } from '../lib/partnerNotify';
+import { bacaAntrianShare, kosongkanAntrianShare, terapkanSisaAntrian } from '../lib/shareTarget';
 
 const props = defineProps({
   userEmail: { type: String, required: true },
@@ -13,6 +14,9 @@ const emit = defineEmits(['tersimpan', 'share-selesai']);
 
 const teksInput = ref('');
 const antrianStruk = ref([]);
+const antrianManual = ref([]);
+const antrianLokal = ref([]);
+const ringkasanOtomatis = ref([]);
 const sedangLoading = ref(false);
 const sedangScan = ref(false);
 const sedangSimpan = ref(false);
@@ -28,8 +32,16 @@ const pesanError = ref('');
 const pesanSukses = ref('');
 
 const excelSiap = gasTersedia();
+const PARALEL_SCAN = 4;
 let timerProgres = null;
 let timerSimpan = null;
+
+const jumlahBuktiAntrian = computed(() =>
+  antrianLokal.value.reduce((n, row) => n + (row.files?.length || 0), 0)
+);
+const semuaManualPunyaKategori = computed(() =>
+  antrianManual.value.length > 0 && antrianManual.value.every((item) => item.kategori)
+);
 
 const labelProgresScan = computed(() => {
   if (!sedangScan.value) return '';
@@ -44,10 +56,280 @@ const semuaValid = computed(() =>
   hasilParse.value.length > 0 && hasilParse.value.every((item) => item.valid)
 );
 
+onMounted(() => {
+  muatAntrianLokal();
+});
+
 onUnmounted(() => {
   if (timerProgres) clearInterval(timerProgres);
   if (timerSimpan) clearInterval(timerSimpan);
 });
+
+async function muatAntrianLokal() {
+  try {
+    antrianLokal.value = await bacaAntrianShare();
+  } catch (err) {
+    pesanError.value = 'Gagal membaca antrian lokal: ' + (err.message || err);
+  }
+}
+
+async function hapusAntrianLokal() {
+  if (!jumlahBuktiAntrian.value) return;
+  if (!window.confirm('Hapus semua bukti di antrian lokal?')) return;
+  try {
+    await kosongkanAntrianShare();
+    antrianLokal.value = [];
+  } catch (err) {
+    pesanError.value = 'Gagal menghapus antrian: ' + (err.message || err);
+  }
+}
+
+function kategoriYakin(nilai, nama) {
+  const mentah = String(nilai || '').trim();
+  if (mentah) {
+    const ketat = cariKategori(mentah) || (KATEGORI[mentah] ? mentah : null);
+    if (ketat) return ketat;
+  }
+  return tebakKategori(nama || '') || '';
+}
+
+function itemDariGemini(raw) {
+  const nama = String(raw?.nama || raw?.item || raw?.name || '').trim();
+  const harga = Number(raw?.harga ?? raw?.total ?? raw?.amount ?? 0);
+  return {
+    nama: nama || 'Struk',
+    harga: Number.isFinite(harga) ? harga : 0,
+    kategori: kategoriYakin(raw?.kategori || raw?.category, nama),
+    tanggal: tanggalDariGemini(raw?.tanggal || raw?.date || null),
+  };
+}
+
+function bagiAutoManual(items) {
+  const auto = [];
+  const manual = [];
+  for (const item of items) {
+    if (item.kategori && item.harga > 0) auto.push(item);
+    else manual.push(item);
+  }
+  return { auto, manual };
+}
+
+function klasifikasiDataGemini(data) {
+  if (data?.bukan_struk) {
+    return { auto: [], manual: [], error: 'Gambar bukan struk/bukti transaksi.' };
+  }
+
+  if (data && (data.total != null || data.nama) && !data.items && !data.teks) {
+    return { ...bagiAutoManual([itemDariGemini(data)]), error: '' };
+  }
+
+  const teks = data?.teks || data?.text || data?.parsed_text;
+  if (typeof teks === 'string' && teks.trim()) {
+    const hasil = parseMultiBaris(teks);
+    const valid = hasil.filter((h) => h.valid);
+    if (!valid.length) {
+      return { auto: [], manual: [], error: hasil[0]?.error || 'Hasil scan tidak bisa diparse.' };
+    }
+    return {
+      auto: valid.map((item) => ({
+        nama: item.nama,
+        harga: item.harga,
+        kategori: item.kategori,
+        tanggal: new Date().toISOString(),
+      })),
+      manual: [],
+      error: '',
+    };
+  }
+
+  const list = Array.isArray(data?.items)
+    ? data.items
+    : Array.isArray(data?.hasil)
+      ? data.hasil
+      : Array.isArray(data)
+        ? data
+        : data && typeof data === 'object'
+          ? [data]
+          : [];
+
+  const items = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    items.push(itemDariGemini(raw));
+  }
+  if (!items.length) {
+    return { auto: [], manual: [], error: 'Scan tidak mengembalikan item.' };
+  }
+  return { ...bagiAutoManual(items), error: '' };
+}
+
+async function mapPool(items, limit, fn) {
+  const ret = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const i = cursor;
+      cursor += 1;
+      ret[i] = await fn(items[i], i);
+    }
+  }
+  const n = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: n }, () => worker()));
+  return ret;
+}
+
+async function prosesSemuaAntrian() {
+  if (sedangScan.value || sedangSimpan.value || sedangLoading.value) return;
+  const snapshot = antrianLokal.value.filter((row) => row.files?.length);
+  const jobs = snapshot.flatMap((row) =>
+    row.files.map((file, index) => ({ id: row.id, index, file }))
+  );
+  if (!jobs.length) return;
+
+  if (!excelSiap) {
+    pesanError.value = 'Scan butuh GAS bridge (VITE_GAS_API_URL).';
+    return;
+  }
+
+  const autoSimpan = bacaPengaturan().autoSimpanBagikan !== false;
+  sedangLoading.value = true;
+  sedangScan.value = true;
+  pesanError.value = '';
+  pesanSukses.value = '';
+  ringkasanOtomatis.value = [];
+  totalScan.value = jobs.length;
+  indeksScan.value = 0;
+  progresScan.value = 6;
+  tahapScan.value = `Memproses ${jobs.length} bukti sekaligus…`;
+  namaFileScan.value = '';
+  resetTimerProgres();
+
+  const gagalPesan = [];
+  let selesai = 0;
+
+  try {
+    const hasil = await mapPool(jobs, PARALEL_SCAN, async (job) => {
+      namaFileScan.value = job.file.name || 'struk';
+      try {
+        const base64 = await fileToBase64(job.file);
+        const data = await gasScanStruk({
+          mimeType: job.file.type || 'image/jpeg',
+          data: base64,
+          filename: job.file.name,
+        });
+        const klas = klasifikasiDataGemini(data);
+        if (klas.error && !klas.auto.length && !klas.manual.length) {
+          gagalPesan.push(`${job.file.name || 'bukti'}: ${klas.error}`);
+        }
+        return { id: job.id, index: job.index, ok: true, klas };
+      } catch (err) {
+        gagalPesan.push(`${job.file.name || 'bukti'}: ${err.message || 'gagal'}`);
+        return { id: job.id, index: job.index, ok: false, klas: null };
+      } finally {
+        selesai += 1;
+        indeksScan.value = selesai;
+        progresScan.value = Math.min(92, 6 + (selesai / jobs.length) * 84);
+        tahapScan.value = `Gemini ${selesai}/${jobs.length}`;
+      }
+    });
+
+    const auto = [];
+    const manual = [];
+    for (const row of hasil) {
+      if (!row?.ok || !row.klas) continue;
+      auto.push(...row.klas.auto);
+      manual.push(...row.klas.manual);
+    }
+
+    if (!autoSimpan && auto.length) {
+      manual.push(...auto);
+      auto.length = 0;
+    }
+
+    if (auto.length) {
+      try {
+        const excel = await gasSimpanKeExcel(auto);
+        ringkasanOtomatis.value = auto;
+        pesanSukses.value = `${auto.length} bukti otomatis tersimpan di Excel (${excel.bulan || 'OK'}).`;
+        await setelahTersimpan(auto);
+        emit('tersimpan');
+      } catch (err) {
+        manual.push(...auto);
+        pesanError.value =
+          'Gagal simpan otomatis: ' + (err.message || err) + ' — item dipindah ke Antrian Konfirmasi Manual.';
+      }
+    }
+
+    if (manual.length) {
+      antrianManual.value.push(...manual);
+      const catatan = `${manual.length} bukti masuk Antrian Konfirmasi Manual.`;
+      pesanSukses.value = pesanSukses.value ? `${pesanSukses.value} ${catatan}` : catatan;
+    }
+
+    if (gagalPesan.length) {
+      const teks = `Gagal (${gagalPesan.length}): ${gagalPesan.join(' | ')}`;
+      pesanError.value = pesanError.value ? `${pesanError.value} ${teks}` : teks;
+    }
+
+    const gagalIndex = new Map();
+    for (const row of hasil) {
+      if (!row || row.ok) continue;
+      if (!gagalIndex.has(row.id)) gagalIndex.set(row.id, []);
+      gagalIndex.get(row.id).push(row.index);
+    }
+    await terapkanSisaAntrian(
+      snapshot.map((row) => ({
+        id: row.id,
+        indexGagal: gagalIndex.get(row.id) || [],
+      }))
+    );
+    await muatAntrianLokal();
+
+    const pesanAkhir = ringkasanOtomatis.value.length
+      ? `${ringkasanOtomatis.value.length} tersimpan otomatis`
+      : manual.length
+        ? 'Perlu konfirmasi kategori'
+        : 'Selesai memproses antrian';
+    tutupProgresScan(pesanAkhir);
+  } catch (err) {
+    tutupProgresScan('Gagal memproses antrian');
+    pesanError.value = err.message || 'Gagal memproses antrian.';
+    await muatAntrianLokal();
+  } finally {
+    sedangLoading.value = false;
+  }
+}
+
+async function simpanSemuaManual() {
+  if (!semuaManualPunyaKategori.value) return;
+  sedangLoading.value = true;
+  pesanError.value = '';
+  const items = antrianManual.value.map((item) => ({
+    tanggal: item.tanggal || new Date().toISOString(),
+    nama: item.nama,
+    harga: Number(item.harga) || 0,
+    kategori: item.kategori,
+  }));
+  mulaiProgresSimpan(items.length, `Antrian konfirmasi · ${items.length} bukti`);
+
+  try {
+    const excel = await simpanKeExcel(items);
+    antrianManual.value = [];
+    tutupProgresSimpan(`Semua tersimpan (${excel.bulan || 'OK'})`);
+    pesanSukses.value = `${items.length} bukti tersimpan di Excel (${excel.bulan || 'OK'}).`;
+    await setelahTersimpan(items);
+    emit('tersimpan');
+  } catch (err) {
+    tutupProgresSimpan('Gagal menyimpan ke Excel', false);
+    pesanError.value = err.message;
+  } finally {
+    sedangLoading.value = false;
+  }
+}
+
+function batalSemuaManual() {
+  antrianManual.value = [];
+}
 
 function mulaiProgresSimpan(jumlah, labelItem) {
   sedangSimpan.value = true;
@@ -421,9 +703,40 @@ function fileToBase64(file) {
   <div class="card">
     <h3>Catat Pengeluaran</h3>
     <p class="hint">
-      Ketik cepat, scan struk, atau <strong>Bagikan</strong> bukti dari app bank (setelah instal PWA di Pengaturan).
+      Ketik cepat, scan struk, atau <strong>Bagikan</strong> bukti dari app bank — struk masuk antrian di HP, lalu diproses saat aplikasi dibuka.
       Data masuk Excel/Sheet.
     </p>
+
+    <div v-if="jumlahBuktiAntrian > 0" class="queue-banner" role="status">
+      <strong>{{ jumlahBuktiAntrian }} bukti transaksi di antrian lokal HP</strong>
+      <p class="hint">Terkumpul dari Bagikan. Bisa diproses sekaligus saat senggang.</p>
+      <div class="actions">
+        <button
+          type="button"
+          @click="prosesSemuaAntrian"
+          :disabled="sedangLoading || sedangScan || sedangSimpan"
+        >
+          ⚡ Proses Semua ({{ jumlahBuktiAntrian }})
+        </button>
+        <button
+          type="button"
+          class="btn-ghost"
+          @click="hapusAntrianLokal"
+          :disabled="sedangScan || sedangSimpan"
+        >
+          Hapus
+        </button>
+      </div>
+    </div>
+
+    <div v-if="ringkasanOtomatis.length" class="ringkasan-otomatis">
+      <strong>Otomatis tersimpan ({{ ringkasanOtomatis.length }})</strong>
+      <ul>
+        <li v-for="(item, idx) in ringkasanOtomatis" :key="'auto-' + idx">
+          {{ item.nama }} — {{ formatRupiah(item.harga) }} ({{ item.kategori }})
+        </li>
+      </ul>
+    </div>
 
     <textarea
       v-model="teksInput"
@@ -497,6 +810,52 @@ function fileToBase64(file) {
     </p>
     <p v-if="pesanError" class="error-text">{{ pesanError }}</p>
     <p v-if="pesanSukses" class="ok-text">{{ pesanSukses }}</p>
+
+    <div v-if="antrianManual.length" class="antrian-box">
+      <div class="antrian-head">
+        <h4>Antrian Konfirmasi Manual ({{ antrianManual.length }})</h4>
+        <div class="queue-head-actions">
+          <button
+            type="button"
+            class="btn-confirm"
+            @click="simpanSemuaManual"
+            :disabled="!semuaManualPunyaKategori || sedangLoading || sedangScan || sedangSimpan"
+          >
+            {{ sedangSimpan ? 'Menyimpan…' : '✅ Simpan Semua' }}
+          </button>
+          <button
+            type="button"
+            class="btn-ghost"
+            @click="batalSemuaManual"
+            :disabled="sedangScan || sedangSimpan"
+          >
+            🗑️ Batal Semua
+          </button>
+        </div>
+      </div>
+      <div v-for="(struk, idx) in antrianManual" :key="'manual-' + idx" class="struk-item">
+        <div class="struk-fields">
+          <label>
+            <span>Nama</span>
+            <input v-model="struk.nama" placeholder="Nama item" :disabled="sedangSimpan" />
+          </label>
+          <label>
+            <span>Harga</span>
+            <input v-model.number="struk.harga" type="number" :disabled="sedangSimpan" />
+          </label>
+          <label>
+            <span>Kategori</span>
+            <select v-model="struk.kategori" :disabled="sedangSimpan">
+              <option disabled value="">Pilih kategori</option>
+              <option v-for="kat in Object.keys(KATEGORI)" :key="kat" :value="kat">
+                {{ kat }}
+              </option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <p class="hint">Pilih kategori yang masih kosong. Simpan sebelum menutup aplikasi.</p>
+    </div>
 
     <div v-if="antrianStruk.length" class="antrian-box">
       <div class="antrian-head">

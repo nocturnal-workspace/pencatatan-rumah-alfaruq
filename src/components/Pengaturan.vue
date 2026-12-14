@@ -231,7 +231,7 @@ function tutup() {
         </label>
         <label class="settings-check">
           <input v-model="form.autoSimpanBagikan" type="checkbox" />
-          <span>Auto-simpan hasil Bagikan ke Excel (langsung, tanpa antrian)</span>
+          <span>Simpan otomatis bukti yang kategorinya terbaca saat Proses Semua</span>
         </label>
         <p class="hint">
           Email lewat akun Gmail pemilik GAS. Opsional Telegram: set Script Property
