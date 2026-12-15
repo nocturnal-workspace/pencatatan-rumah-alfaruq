@@ -25,7 +25,7 @@ function doGet(e) {
   return jsonOut_({
     ok: true,
     bridge: "website",
-    version: 5,
+    version: 6,
     hint: "doPost aktif. Auth Supabase; data Excel via GAS. Support notify.",
   });
 }
@@ -68,7 +68,7 @@ function handleWebsiteRequest_(body) {
   }
 
   if (body.action === "ping") {
-    return jsonOut_({ ok: true, bridge: "website", version: 5 });
+    return jsonOut_({ ok: true, bridge: "website", version: 6 });
   }
 
   if (body.action === "scan" || (body.data && body.mimeType)) {
@@ -82,7 +82,11 @@ function handleWebsiteRequest_(body) {
   if (body.action === "simpan" && Array.isArray(body.items)) {
     try {
       const items = body.items.map(normalisasiItemWebsite_);
-      const hasil = denganKunci_(() => simpan_(items));
+      const hasil = denganKunci_(() => {
+        const simpan = simpan_(items);
+        catatPola_(items);
+        return simpan;
+      });
       return jsonOut_({ ok: true, bulan: hasil.bulan, total: hasil.total, bridge: "website" });
     } catch (err) {
       return jsonOut_({ error: String(err.message || err) });
@@ -253,15 +257,139 @@ function scanUntukWebsite_(body) {
   }
 
   const nama = baca.nama || "Struk";
-  const kategori = (KATEGORI[baca.kategori] ? baca.kategori : null) || tebakKategori_(nama) || null;
+  const dariGemini = KATEGORI[baca.kategori] ? baca.kategori : null;
+  const dariPola = kategoriDariPola_(nama);
+  const kategori = dariPola.pasti || dariGemini || tebakKategori_(nama) || dariPola.mirip || null;
 
   return {
     nama: nama,
     total: total,
     tanggal: baca.tanggal || null,
     kategori: kategori,
+    dari_pola: Boolean(dariPola.pasti || (!dariGemini && dariPola.mirip)),
     bukan_struk: false,
   };
+}
+
+const POLA_SHEET = "Pola";
+const POLA_CACHE = "pola_v1";
+
+function normalkanKunciPola_(nama) {
+  return String(nama || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sheetPola_() {
+  const ss = SpreadsheetApp.openById(prop_("SPREADSHEET_ID"));
+  let sheet = ss.getSheetByName(POLA_SHEET);
+  if (!sheet) {
+    sheet = ss.insertSheet(POLA_SHEET);
+    sheet.getRange(1, 1, 1, 5).setValues([["kunci", "nama", "kategori", "jumlah", "terakhir"]]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function bacaPola_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get(POLA_CACHE);
+  if (hit) {
+    try {
+      const daftar = JSON.parse(hit);
+      if (Array.isArray(daftar)) return daftar;
+    } catch (err) {
+      /* cache rusak, baca sheet */
+    }
+  }
+
+  const values = sheetPola_().getDataRange().getValues();
+  const daftar = [];
+  for (let i = 1; i < values.length; i++) {
+    const kunci = normalkanKunciPola_(values[i][0] || values[i][1]);
+    const kategori = String(values[i][2] || "");
+    if (kunci.length < 3 || !KATEGORI[kategori]) continue;
+    daftar.push({
+      kunci: kunci,
+      nama: String(values[i][1] || kunci),
+      kategori: kategori,
+      jumlah: Number(values[i][3]) || 1,
+    });
+  }
+  cache.put(POLA_CACHE, JSON.stringify(daftar), 300);
+  return daftar;
+}
+
+function kategoriDariPola_(nama) {
+  const kunci = normalkanKunciPola_(nama);
+  const kosong = { pasti: null, mirip: null };
+  if (kunci.length < 3) return kosong;
+
+  let daftar = [];
+  try {
+    daftar = bacaPola_();
+  } catch (err) {
+    return kosong;
+  }
+
+  const pasti = daftar.find((p) => p.kunci === kunci);
+  if (pasti) return { pasti: pasti.kategori, mirip: null };
+
+  let mirip = null;
+  for (let i = 0; i < daftar.length; i++) {
+    const pola = daftar[i];
+    if (pola.kunci.length < 6) continue;
+    if (kunci.indexOf(pola.kunci) < 0 && pola.kunci.indexOf(kunci) < 0) continue;
+    if (!mirip || pola.jumlah > mirip.jumlah || (pola.jumlah === mirip.jumlah && pola.kunci.length > mirip.kunci.length)) {
+      mirip = pola;
+    }
+  }
+  return { pasti: null, mirip: mirip ? mirip.kategori : null };
+}
+
+function teksPolaUntukPrompt_() {
+  try {
+    const daftar = bacaPola_().slice().sort((a, b) => b.jumlah - a.jumlah).slice(0, 40);
+    if (!daftar.length) return "";
+    return (
+      "\nKeputusan rumah tangga yang sudah dipelajari. Jika merchant/penerima sama, pakai kategori ini:\n" +
+      daftar.map((p) => "- " + p.nama + " → " + p.kategori).join("\n")
+    );
+  } catch (err) {
+    return "";
+  }
+}
+
+function catatPola_(items) {
+  try {
+    const sheet = sheetPola_();
+    const values = sheet.getDataRange().getValues();
+    const baris = {};
+    for (let i = 1; i < values.length; i++) {
+      const kunci = normalkanKunciPola_(values[i][0] || values[i][1]);
+      if (kunci) baris[kunci] = i + 1;
+    }
+
+    const sekarang = new Date();
+    items.forEach((item) => {
+      const kunci = normalkanKunciPola_(item.nama);
+      if (kunci.length < 3 || !KATEGORI[item.kategori]) return;
+      const ada = baris[kunci];
+      if (ada) {
+        const jumlah = (Number(values[ada - 1][3]) || 0) + 1;
+        sheet.getRange(ada, 1, 1, 5).setValues([[kunci, item.nama, item.kategori, jumlah, sekarang]]);
+        values[ada - 1][3] = jumlah;
+      } else {
+        sheet.appendRow([kunci, item.nama, item.kategori, 1, sekarang]);
+        baris[kunci] = sheet.getLastRow();
+      }
+    });
+    CacheService.getScriptCache().remove(POLA_CACHE);
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 function normalisasiItemWebsite_(raw) {
