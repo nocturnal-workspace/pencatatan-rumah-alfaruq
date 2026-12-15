@@ -6,16 +6,25 @@
  * MODEL_GEMINI, KATEGORI, dan prop_ tetap dari file bot.
  */
 
-function gemini_(bytes, mime) {
+function gemini_(bytes, mime, namaFile) {
+  const berkas = namaFile ? " Nama berkas: " + namaFile + "." : "";
   const prompt =
     "Anda petugas pencatat pengeluaran rumah tangga. " +
-    "Ini foto struk belanja atau bukti transfer/pembayaran di Indonesia. Balas HANYA JSON:\n" +
-    '{"nama": string, "total": number, "tanggal": "YYYY-MM-DD HH:mm" atau null, "kategori": string atau null, "bukan_struk": boolean}\n' +
-    "- nama: nama toko/merchant, atau nama penerima untuk transfer (singkat, maks 5 kata).\n" +
-    "- total: jumlah akhir yang dibayar dalam rupiah, angka bulat tanpa titik/koma (setelah diskon, termasuk biaya admin).\n" +
-    "- tanggal: tanggal dan jam transaksi yang tertulis di struk.\n" +
+    "Berkas bisa foto struk, bukti transfer, atau PDF mutasi rekening/pocket (termasuk Jago Main Pocket)." +
+    berkas +
+    " Balas HANYA JSON:\n" +
+    '{"nama": string atau null, "total": number atau null, "tanggal": "YYYY-MM-DD HH:mm" atau null, "kategori": string atau null, "bukan_struk": boolean, "items": array}\n' +
+    "Struk atau bukti SATU transaksi:\n" +
+    "- isi nama, total, tanggal, kategori. items boleh array kosong.\n" +
+    "- nama: toko/merchant atau penerima, singkat, maks 5 kata.\n" +
+    "- total: rupiah bulat, jumlah akhir yang keluar (setelah diskon, termasuk biaya admin).\n" +
+    "PDF mutasi / banyak transaksi:\n" +
+    "- bukan_struk tetap false selama ada transaksi uang.\n" +
+    "- items: satu objek per UANG KELUAR / debet saja. Abaikan uang masuk, top up, saldo, bunga, dan ringkasan.\n" +
+    "- tiap item: {\"nama\": string, \"total\": number, \"tanggal\": \"YYYY-MM-DD HH:mm\" atau null, \"kategori\": string atau null}.\n" +
+    "- total tiap item angka bulat positif. Jangan taruh saldo akhir di total.\n" +
     "- kategori: salah satu dari " + Object.keys(KATEGORI).join(", ") + ", atau null kalau ragu.\n" +
-    "- bukan_struk: true kalau gambar bukan struk/bukti transaksi.\n" +
+    "- bukan_struk: true hanya jika bukan struk, bukti bayar, maupun mutasi rekening.\n" +
     "- Jika merchant/penerima ada di keputusan yang sudah dipelajari, pakai kategori itu." +
     teksPolaUntukPrompt_();
 

@@ -244,27 +244,60 @@ function hapusBarisWebsite_(ym, row) {
 }
 
 function scanUntukWebsite_(body) {
-  const mime = body.mimeType || "image/jpeg";
+  let mime = body.mimeType || "";
+  const namaFile = String(body.filename || "");
+  if ((!mime || mime === "application/octet-stream") && /\.pdf$/i.test(namaFile)) {
+    mime = "application/pdf";
+  }
+  if (!mime) mime = "image/jpeg";
+
   const b64 = String(body.data || "").replace(/^data:[^;]+;base64,/, "");
   if (!b64) throw new Error("data base64 kosong");
 
   const bytes = Utilities.base64Decode(b64);
-  const baca = gemini_(bytes, mime);
-
-  const total = Math.round(Number(baca.total));
-  if (baca.bukan_struk || !(total > 0)) {
-    throw new Error("Nominal tidak terbaca dari foto. Pastikan foto struk/bukti transfer jelas, atau ketik manual.");
+  const baca = gemini_(bytes, mime, namaFile);
+  const daftar = Array.isArray(baca && baca.items) ? baca.items : [];
+  const items = [];
+  for (let i = 0; i < daftar.length; i++) {
+    const item = itemScan_(daftar[i]);
+    if (item) items.push(item);
+  }
+  if (items.length) {
+    return { items: items, bukan_struk: false };
   }
 
-  const nama = baca.nama || "Struk";
-  const dariGemini = KATEGORI[baca.kategori] ? baca.kategori : null;
+  const total = Math.round(Number(baca && baca.total));
+  if (!baca || baca.bukan_struk || !(total > 0)) {
+    const jenis = mime.indexOf("pdf") >= 0 || /\.pdf$/i.test(namaFile) ? "PDF" : "foto";
+    throw new Error(
+      "Nominal tidak terbaca dari " + jenis +
+      ". Mutasi perlu baris uang keluar; struk perlu nominal yang jelas, atau ketik manual."
+    );
+  }
+
+  return itemScan_({
+    nama: baca.nama,
+    total: total,
+    tanggal: baca.tanggal,
+    kategori: baca.kategori,
+  });
+}
+
+function itemScan_(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const nama = raw.nama || raw.keterangan || "Struk";
+  const total = Math.round(Number(raw.total != null ? raw.total : raw.harga));
+  if (!(total > 0)) return null;
+
+  const dariGemini = KATEGORI[raw.kategori] ? raw.kategori : null;
   const dariPola = kategoriDariPola_(nama);
   const kategori = dariPola.pasti || dariGemini || tebakKategori_(nama) || dariPola.mirip || null;
 
   return {
     nama: nama,
     total: total,
-    tanggal: baca.tanggal || null,
+    harga: total,
+    tanggal: raw.tanggal || null,
     kategori: kategori,
     dari_pola: Boolean(dariPola.pasti || (!dariGemini && dariPola.mirip)),
     bukan_struk: false,

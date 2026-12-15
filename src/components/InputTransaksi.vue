@@ -213,7 +213,7 @@ async function prosesSemuaAntrian() {
       try {
         const base64 = await fileToBase64(job.file);
         const data = await gasScanStruk({
-          mimeType: job.file.type || 'image/jpeg',
+          mimeType: mimeFile(job.file),
           data: base64,
           filename: job.file.name,
         });
@@ -528,7 +528,7 @@ async function scanDaftarFile(files, { dariBagikan = false } = {}) {
           ? 'Bagikan: Gemini membaca bukti…'
           : 'Gemini membaca isi struk…';
         const data = await gasScanStruk({
-          mimeType: file.type || 'image/jpeg',
+          mimeType: mimeFile(file),
           data: base64,
           filename: file.name,
         });
@@ -684,6 +684,17 @@ async function konfirmasiStruk(index) {
   } finally {
     sedangLoading.value = false;
   }
+}
+
+function mimeFile(file) {
+  const tipe = String(file?.type || '').toLowerCase();
+  const nama = String(file?.name || '').toLowerCase();
+  if (tipe && tipe !== 'application/octet-stream') return tipe;
+  if (nama.endsWith('.pdf')) return 'application/pdf';
+  if (nama.endsWith('.png')) return 'image/png';
+  if (nama.endsWith('.webp')) return 'image/webp';
+  if (nama.endsWith('.gif')) return 'image/gif';
+  return 'image/jpeg';
 }
 
 function fileToBase64(file) {
