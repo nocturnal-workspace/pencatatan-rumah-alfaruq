@@ -211,12 +211,7 @@ async function prosesSemuaAntrian() {
     const hasil = await mapPool(jobs, PARALEL_SCAN, async (job) => {
       namaFileScan.value = job.file.name || 'struk';
       try {
-        const base64 = await fileToBase64(job.file);
-        const data = await gasScanStruk({
-          mimeType: mimeFile(job.file),
-          data: base64,
-          filename: job.file.name,
-        });
+        const data = await bacaStruk(job.file);
         const klas = klasifikasiDataGemini(data);
         if (klas.error && !klas.auto.length && !klas.manual.length) {
           gagalPesan.push(`${job.file.name || 'bukti'}: ${klas.error}`);
@@ -523,15 +518,10 @@ async function scanDaftarFile(files, { dariBagikan = false } = {}) {
       }
 
       try {
-        const base64 = await fileToBase64(file);
         tahapScan.value = dariBagikan
-          ? 'Bagikan: Gemini membaca bukti…'
-          : 'Gemini membaca isi struk…';
-        const data = await gasScanStruk({
-          mimeType: mimeFile(file),
-          data: base64,
-          filename: file.name,
-        });
+          ? 'Bagikan: membaca bukti…'
+          : 'Membaca isi struk…';
+        const data = await bacaStruk(file);
         masukkanHasilScan(data);
         sukses += 1;
         progresScan.value = 100;
@@ -684,6 +674,22 @@ async function konfirmasiStruk(index) {
   } finally {
     sedangLoading.value = false;
   }
+}
+
+async function bacaStruk(file) {
+  const nama = String(file?.name || '');
+  const tipe = String(file?.type || '').toLowerCase();
+  if (tipe === 'application/pdf' || /\.pdf$/i.test(nama)) {
+    const { bacaMutasiJago } = await import('../lib/bacaMutasiJago.js');
+    const lokal = await bacaMutasiJago(file);
+    if (lokal) return lokal;
+  }
+  const base64 = await fileToBase64(file);
+  return gasScanStruk({
+    mimeType: mimeFile(file),
+    data: base64,
+    filename: file.name,
+  });
 }
 
 function mimeFile(file) {
