@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { supabase } from './lib/supabase';
-import { gasTersedia, gasAmbilLaporan, gasHapusBaris } from './lib/gas';
+import { gasTersedia, gasAmbilLaporan, gasHapusBaris, gasUbahBaris } from './lib/gas';
 import { tangkapModeKilat, lepaskanModeKilat, bersihkanQueryBagikan } from './lib/shareTarget';
 import { bacaPengaturan } from './lib/pengaturan';
 import {
@@ -11,6 +11,7 @@ import {
 import InputTransaksi from './components/InputTransaksi.vue';
 import LaporanBulanan from './components/LaporanBulanan.vue';
 import Pengaturan from './components/Pengaturan.vue';
+import { KATEGORI } from './utils/parser';
 
 const user = ref(null);
 const sedangCekSesi = ref(true);
@@ -23,6 +24,8 @@ const bulanDipilih = ref(new Date().toISOString().slice(0, 7)); // YYYY-MM
 
 const modalHapus = ref(null); // { id, nama } | null
 const sedangHapus = ref(false);
+const modalUbah = ref(null); // { id, nama, harga, kategori } | null
+const sedangUbah = ref(false);
 const modalAksesDitolak = ref(false);
 const emailDitolak = ref('');
 const modalPengaturan = ref(false);
@@ -213,6 +216,47 @@ async function ambilData() {
   }
 }
 
+function mintaUbahTransaksi(row) {
+  if (!row?.id) return;
+  modalUbah.value = {
+    id: row.id,
+    nama: row.nama || '',
+    harga: Number(row.harga) || 0,
+    kategori: row.kategori && KATEGORI[row.kategori] ? row.kategori : '',
+  };
+}
+
+function tutupModalUbah() {
+  if (sedangUbah.value) return;
+  modalUbah.value = null;
+}
+
+async function simpanUbah() {
+  const form = modalUbah.value;
+  if (!form?.id) return;
+  const nama = String(form.nama || '').trim();
+  const harga = Math.round(Number(form.harga));
+  if (!nama || !(harga > 0) || !form.kategori) {
+    pesanError.value = 'Nama, nominal, dan kategori wajib diisi.';
+    return;
+  }
+  sedangUbah.value = true;
+  pesanError.value = '';
+  try {
+    await gasUbahBaris(bulanDipilih.value, form.id, {
+      nama,
+      harga,
+      kategori: form.kategori,
+    });
+    modalUbah.value = null;
+    await ambilData();
+  } catch (err) {
+    pesanError.value = 'Gagal mengubah: ' + err.message;
+  } finally {
+    sedangUbah.value = false;
+  }
+}
+
 function mintaHapusTransaksi(row) {
   if (!row?.id) return;
   modalHapus.value = { id: row.id, nama: row.nama || 'transaksi ini' };
@@ -300,6 +344,7 @@ function tutupModalAkses() {
       <LaporanBulanan
         :transaksi="daftarTransaksi"
         :loading="sedangMuatData"
+        @ubah="mintaUbahTransaksi"
         @hapus="mintaHapusTransaksi"
       />
     </div>
@@ -328,6 +373,47 @@ function tutupModalAkses() {
         <p v-if="emailDitolak" class="modal-meta">Akun: {{ emailDitolak }}</p>
         <div class="modal-actions">
           <button type="button" class="btn-confirm" @click="tutupModalAkses">Mengerti</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: ubah transaksi -->
+    <div
+      v-if="modalUbah"
+      class="modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-ubah-title"
+      @click.self="tutupModalUbah"
+    >
+      <div class="modal-card">
+        <h3 id="modal-ubah-title">Ubah transaksi</h3>
+        <div class="modal-fields">
+          <label>
+            <span>Nama</span>
+            <input v-model="modalUbah.nama" type="text" :disabled="sedangUbah" />
+          </label>
+          <label>
+            <span>Nominal</span>
+            <input v-model.number="modalUbah.harga" type="number" min="1" :disabled="sedangUbah" />
+          </label>
+          <label>
+            <span>Kategori</span>
+            <select v-model="modalUbah.kategori" :disabled="sedangUbah">
+              <option disabled value="">Pilih kategori</option>
+              <option v-for="kat in Object.keys(KATEGORI)" :key="kat" :value="kat">
+                {{ kat }}
+              </option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" :disabled="sedangUbah" @click="tutupModalUbah">
+            Batal
+          </button>
+          <button type="button" class="btn-confirm" :disabled="sedangUbah" @click="simpanUbah">
+            {{ sedangUbah ? 'Menyimpan…' : 'Simpan' }}
+          </button>
         </div>
       </div>
     </div>

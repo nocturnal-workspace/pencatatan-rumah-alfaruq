@@ -1,7 +1,7 @@
 /**
  * Satu-satunya file Apps Script untuk aplikasi web.
  * Hapus file .gs lain di project, tempel isi ini, lalu Deploy → New version.
- * Cek: buka URL /exec?key=GAS_KEY — harus {"version":8}.
+ * Cek: buka URL /exec?key=GAS_KEY — harus {"version":9}.
  */
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -74,7 +74,7 @@ function doGet(e) {
   return jsonOut_({
     ok: true,
     bridge: "website",
-    version: 8,
+    version: 9,
     hint: "doPost aktif. Auth Supabase; data Excel via GAS. Support notify.",
   });
 }
@@ -96,7 +96,7 @@ function doPost(e) {
   }
 
   return jsonOut_({
-    error: "Aksi tidak dikenal. Kirim action=ping|scan|simpan|laporan|hapus|notify.",
+    error: "Aksi tidak dikenal. Kirim action=ping|scan|simpan|laporan|hapus|ubah|notify.",
   });
 }
 
@@ -106,7 +106,7 @@ function handleWebsiteRequest_(body) {
   }
 
   if (body.action === "ping") {
-    return jsonOut_({ ok: true, bridge: "website", version: 8 });
+    return jsonOut_({ ok: true, bridge: "website", version: 9 });
   }
 
   if (body.action === "scan" || (body.data && body.mimeType)) {
@@ -142,6 +142,14 @@ function handleWebsiteRequest_(body) {
   if (body.action === "hapus" && body.bulan && body.row) {
     try {
       return jsonOut_(hapusBarisWebsite_(body.bulan, Number(body.row)));
+    } catch (err) {
+      return jsonOut_({ error: String(err.message || err) });
+    }
+  }
+
+  if (body.action === "ubah" && body.bulan && body.row) {
+    try {
+      return jsonOut_(ubahBarisWebsite_(body.bulan, Number(body.row), body));
     } catch (err) {
       return jsonOut_({ error: String(err.message || err) });
     }
@@ -589,4 +597,21 @@ function hapusBarisWebsite_(ym, row) {
   tulisRingkasan_(sheet, awalBaru);
   SpreadsheetApp.flush();
   return { ok: true, bulan: nama, deletedRow: row };
+}
+
+function ubahBarisWebsite_(ym, row, raw) {
+  const nama = namaSheetDariBulan_(ym);
+  const ss = SpreadsheetApp.openById(prop_("SPREADSHEET_ID"));
+  const sheet = ss.getSheetByName(nama);
+  if (!sheet) throw new Error("Sheet " + nama + " tidak ada");
+
+  const awalRingkas = barisRingkasan_(sheet);
+  if (row < 2 || row >= awalRingkas) throw new Error("Baris " + row + " bukan data transaksi");
+
+  const item = normalisasiItemWebsite_(raw);
+  sheet.getRange(row, 2, 1, 3).setValues([[item.nama, item.harga, item.kategori]]);
+  sheet.getRange(row, 3).setNumberFormat('"Rp"#,##0');
+  SpreadsheetApp.flush();
+  catatPola_([item]);
+  return { ok: true, bulan: nama, row: row };
 }

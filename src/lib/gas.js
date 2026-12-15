@@ -117,6 +117,17 @@ export function gasHapusBaris(bulanYm, row) {
   });
 }
 
+export function gasUbahBaris(bulanYm, row, item) {
+  return panggilGas({
+    action: 'ubah',
+    bulan: bulanYm,
+    row,
+    nama: item.nama,
+    harga: item.harga,
+    kategori: item.kategori,
+  });
+}
+
 /** Email / Telegram ke pasangan setelah pencatatan. */
 export function gasNotifyPasangan(payload) {
   return panggilGas({

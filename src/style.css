@@ -652,6 +652,47 @@ button:disabled {
   word-break: break-all;
 }
 
+.row-actions {
+  white-space: nowrap;
+}
+
+.row-actions button + button,
+.trx-actions button + button {
+  margin-left: 0.35rem;
+}
+
+.trx-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.modal-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-top: 0.85rem;
+}
+
+.modal-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.modal-fields label span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.modal-fields input,
+.modal-fields select {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+  background: #fff;
+}
+
 .modal-actions {
   display: flex;
   flex-wrap: wrap;

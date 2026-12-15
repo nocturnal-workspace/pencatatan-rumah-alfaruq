@@ -13,7 +13,7 @@ const props = defineProps({
   },
 });
 
-defineEmits(['hapus']);
+defineEmits(['ubah', 'hapus']);
 
 const totalSemua = computed(() =>
   props.transaksi.reduce((sum, row) => sum + Number(row.harga || 0), 0)
@@ -89,7 +89,15 @@ function formatTanggal(iso) {
               <td>{{ row.nama }}</td>
               <td>{{ row.kategori }}</td>
               <td class="harga">{{ formatRupiah(row.harga) }}</td>
-              <td>
+              <td class="row-actions">
+                <button
+                  v-if="row.id"
+                  type="button"
+                  class="btn-ghost btn-sm"
+                  @click="$emit('ubah', row)"
+                >
+                  Ubah
+                </button>
                 <button
                   v-if="row.id"
                   type="button"
@@ -119,14 +127,14 @@ function formatTanggal(iso) {
           <strong class="trx-nama">{{ row.nama }}</strong>
           <div class="trx-card-bottom">
             <span class="trx-harga">{{ formatRupiah(row.harga) }}</span>
-            <button
-              v-if="row.id"
-              type="button"
-              class="btn-ghost btn-sm"
-              @click="$emit('hapus', row)"
-            >
-              Hapus
-            </button>
+            <div v-if="row.id" class="trx-actions">
+              <button type="button" class="btn-ghost btn-sm" @click="$emit('ubah', row)">
+                Ubah
+              </button>
+              <button type="button" class="btn-ghost btn-sm" @click="$emit('hapus', row)">
+                Hapus
+              </button>
+            </div>
           </div>
         </article>
       </div>
