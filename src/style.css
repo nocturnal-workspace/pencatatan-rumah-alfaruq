@@ -480,6 +480,85 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.row-updated {
+  background: #ecfdf5 !important;
+  transition: background-color 0.4s ease;
+}
+
+.dt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.8rem;
+}
+
+.dt-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.42rem 0.65rem;
+  background: #fff;
+  font-size: 0.9rem;
+}
+
+.dt-select,
+.dt-perpage select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.42rem 0.55rem;
+  background: #fff;
+  font-size: 0.9rem;
+}
+
+.dt-perpage {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.dt-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.85rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border);
+}
+
+.dt-info {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.dt-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.dt-pager button {
+  min-width: 2rem;
+  justify-content: center;
+}
+
+.dt-page-active {
+  background: var(--accent, #0f766e) !important;
+  color: #fff !important;
+  border: 1px solid var(--accent, #0f766e) !important;
+}
+
+.dt-ellipsis {
+  padding: 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .empty {
   color: var(--muted);
   padding: 0.5rem 0;
@@ -544,6 +623,18 @@ button:disabled {
 
   .ringkasan {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .dt-search {
+    flex: 1 1 100%;
+  }
+
+  .dt-select {
+    flex: 1 1 auto;
+  }
+
+  .dt-footer {
+    justify-content: center;
   }
 
   .laporan-desktop {

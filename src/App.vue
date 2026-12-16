@@ -26,6 +26,8 @@ const modalHapus = ref(null); // { id, nama } | null
 const sedangHapus = ref(false);
 const modalUbah = ref(null); // { id, nama, harga, kategori } | null
 const sedangUbah = ref(false);
+const barisBaruDiubah = ref(null);
+let timerHighlight = null;
 const modalAksesDitolak = ref(false);
 const emailDitolak = ref('');
 const modalPengaturan = ref(false);
@@ -107,6 +109,7 @@ onUnmounted(() => {
   authSubscription?.unsubscribe();
   stopDengarNotif?.();
   if (toastTimer) clearTimeout(toastTimer);
+  if (timerHighlight) clearTimeout(timerHighlight);
 });
 
 watch(bulanDipilih, () => {
@@ -248,8 +251,21 @@ async function simpanUbah() {
       harga,
       kategori: form.kategori,
     });
+    const idx = daftarTransaksi.value.findIndex((r) => r.id === form.id);
+    if (idx !== -1) {
+      daftarTransaksi.value[idx] = {
+        ...daftarTransaksi.value[idx],
+        nama,
+        harga,
+        kategori: form.kategori,
+      };
+    }
+    barisBaruDiubah.value = form.id;
+    clearTimeout(timerHighlight);
+    timerHighlight = setTimeout(() => {
+      barisBaruDiubah.value = null;
+    }, 1500);
     modalUbah.value = null;
-    await ambilData();
   } catch (err) {
     pesanError.value = 'Gagal mengubah: ' + err.message;
   } finally {
@@ -269,12 +285,15 @@ function tutupModalHapus() {
 
 async function konfirmasiHapus() {
   if (!modalHapus.value?.id) return;
+  const deletedId = modalHapus.value.id;
   sedangHapus.value = true;
   pesanError.value = '';
   try {
-    await gasHapusBaris(bulanDipilih.value, modalHapus.value.id);
+    await gasHapusBaris(bulanDipilih.value, deletedId);
+    daftarTransaksi.value = daftarTransaksi.value
+      .filter((r) => r.id !== deletedId)
+      .map((r) => (r.id && r.id > deletedId ? { ...r, id: r.id - 1 } : r));
     modalHapus.value = null;
-    await ambilData();
   } catch (err) {
     pesanError.value = 'Gagal menghapus: ' + err.message;
   } finally {
@@ -344,6 +363,8 @@ function tutupModalAkses() {
       <LaporanBulanan
         :transaksi="daftarTransaksi"
         :loading="sedangMuatData"
+        :bulan="bulanDipilih"
+        :highlightId="barisBaruDiubah"
         @ubah="mintaUbahTransaksi"
         @hapus="mintaHapusTransaksi"
       />
