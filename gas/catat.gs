@@ -329,11 +329,11 @@ function normalkanKunciPola_(nama) {
     .trim();
 }
 
-function sheetPola_() {
-  const ss = SpreadsheetApp.openById(prop_("SPREADSHEET_ID"));
-  let sheet = ss.getSheetByName(POLA_SHEET);
+function sheetPola_(ss) {
+  const doc = ss || SpreadsheetApp.openById(prop_("SPREADSHEET_ID"));
+  let sheet = doc.getSheetByName(POLA_SHEET);
   if (!sheet) {
-    sheet = ss.insertSheet(POLA_SHEET);
+    sheet = doc.insertSheet(POLA_SHEET);
     sheet.getRange(1, 1, 1, 5).setValues([["kunci", "nama", "kategori", "jumlah", "terakhir"]]);
     sheet.setFrozenRows(1);
   }
@@ -409,9 +409,9 @@ function teksPolaUntukPrompt_() {
   }
 }
 
-function catatPola_(items) {
+function catatPola_(items, ss) {
   try {
-    const sheet = sheetPola_();
+    const sheet = sheetPola_(ss);
     const values = sheet.getDataRange().getValues();
     const baris = {};
     for (let i = 1; i < values.length; i++) {
@@ -609,9 +609,11 @@ function ubahBarisWebsite_(ym, row, raw) {
   if (row < 2 || row >= awalRingkas) throw new Error("Baris " + row + " bukan data transaksi");
 
   const item = normalisasiItemWebsite_(raw);
-  sheet.getRange(row, 2, 1, 3).setValues([[item.nama, item.harga, item.kategori]]);
-  sheet.getRange(row, 3).setNumberFormat('"Rp"#,##0');
-  SpreadsheetApp.flush();
-  catatPola_([item]);
+  const range = sheet.getRange(row, 2, 1, 3);
+  const lama = range.getValues()[0];
+  range.setValues([[item.nama, item.harga, item.kategori]]);
+  if (String(lama[0] || "") !== item.nama || String(lama[2] || "") !== item.kategori) {
+    catatPola_([item], ss);
+  }
   return { ok: true, bulan: nama, row: row };
 }

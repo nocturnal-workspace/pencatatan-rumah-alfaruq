@@ -26,6 +26,7 @@ const modalHapus = ref(null); // { id, nama } | null
 const sedangHapus = ref(false);
 const modalUbah = ref(null); // { id, nama, harga, kategori } | null
 const sedangUbah = ref(false);
+const barisSedangSimpan = ref(new Set());
 const barisBaruDiubah = ref(null);
 let timerHighlight = null;
 const modalAksesDitolak = ref(false);
@@ -234,7 +235,7 @@ function tutupModalUbah() {
   modalUbah.value = null;
 }
 
-async function simpanUbah() {
+function simpanUbah() {
   const form = modalUbah.value;
   if (!form?.id) return;
   const nama = String(form.nama || '').trim();
@@ -243,34 +244,68 @@ async function simpanUbah() {
     pesanError.value = 'Nama, nominal, dan kategori wajib diisi.';
     return;
   }
-  sedangUbah.value = true;
+
+  const rowId = form.id;
+  const bulanSaatSimpan = bulanDipilih.value;
+  const idx = daftarTransaksi.value.findIndex((r) => r.id === rowId);
+  const lama = idx !== -1 ? { ...daftarTransaksi.value[idx] } : null;
+
+  // Tidak ada perubahan — langsung tutup tanpa panggil GAS
+  if (
+    lama &&
+    lama.nama === nama &&
+    Number(lama.harga) === harga &&
+    lama.kategori === form.kategori
+  ) {
+    modalUbah.value = null;
+    return;
+  }
+
+  // Optimistic update: langsung tutup modal & ubah baris di layar
+  modalUbah.value = null;
   pesanError.value = '';
-  try {
-    await gasUbahBaris(bulanDipilih.value, form.id, {
+  if (idx !== -1) {
+    daftarTransaksi.value[idx] = {
+      ...daftarTransaksi.value[idx],
       nama,
       harga,
       kategori: form.kategori,
-    });
-    const idx = daftarTransaksi.value.findIndex((r) => r.id === form.id);
-    if (idx !== -1) {
-      daftarTransaksi.value[idx] = {
-        ...daftarTransaksi.value[idx],
-        nama,
-        harga,
-        kategori: form.kategori,
-      };
-    }
-    barisBaruDiubah.value = form.id;
-    clearTimeout(timerHighlight);
-    timerHighlight = setTimeout(() => {
-      barisBaruDiubah.value = null;
-    }, 1500);
-    modalUbah.value = null;
-  } catch (err) {
-    pesanError.value = 'Gagal mengubah: ' + err.message;
-  } finally {
-    sedangUbah.value = false;
+    };
   }
+
+  const nextSet = new Set(barisSedangSimpan.value);
+  nextSet.add(rowId);
+  barisSedangSimpan.value = nextSet;
+
+  gasUbahBaris(bulanSaatSimpan, rowId, {
+    nama,
+    harga,
+    kategori: form.kategori,
+  })
+    .then(() => {
+      if (bulanDipilih.value === bulanSaatSimpan) {
+        barisBaruDiubah.value = rowId;
+        clearTimeout(timerHighlight);
+        timerHighlight = setTimeout(() => {
+          barisBaruDiubah.value = null;
+        }, 1500);
+      }
+    })
+    .catch((err) => {
+      // Rollback baris jika gagal simpan ke Excel
+      if (lama && bulanDipilih.value === bulanSaatSimpan) {
+        const curIdx = daftarTransaksi.value.findIndex((r) => r.id === rowId);
+        if (curIdx !== -1) {
+          daftarTransaksi.value[curIdx] = lama;
+        }
+      }
+      pesanError.value = 'Gagal mengubah: ' + err.message;
+    })
+    .finally(() => {
+      const done = new Set(barisSedangSimpan.value);
+      done.delete(rowId);
+      barisSedangSimpan.value = done;
+    });
 }
 
 function mintaHapusTransaksi(row) {
@@ -365,6 +400,7 @@ function tutupModalAkses() {
         :loading="sedangMuatData"
         :bulan="bulanDipilih"
         :highlightId="barisBaruDiubah"
+        :savingIds="barisSedangSimpan"
         @ubah="mintaUbahTransaksi"
         @hapus="mintaHapusTransaksi"
       />

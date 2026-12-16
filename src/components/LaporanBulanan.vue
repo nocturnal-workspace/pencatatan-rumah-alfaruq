@@ -19,7 +19,17 @@ const props = defineProps({
     type: Number,
     default: null,
   },
+  savingIds: {
+    type: Object,
+    default: () => new Set(),
+  },
 });
+
+function sedangDisimpan(row) {
+  return Boolean(row?.id && props.savingIds?.has?.(row.id));
+}
+
+const adaBarisSimpan = computed(() => Boolean(props.savingIds?.size > 0));
 
 defineEmits(['ubah', 'hapus']);
 
@@ -196,10 +206,16 @@ function formatTanggal(iso) {
               <tr
                 v-for="row in transaksiTampil"
                 :key="row.id || `${row.tanggal}-${row.nama}-${row.harga}`"
-                :class="{ 'row-updated': highlightId && row.id === highlightId }"
+                :class="{
+                  'row-updated': highlightId && row.id === highlightId,
+                  'row-saving': sedangDisimpan(row),
+                }"
               >
                 <td>{{ formatTanggal(row.tanggal) }}</td>
-                <td>{{ row.nama }}</td>
+                <td>
+                  {{ row.nama }}
+                  <span v-if="sedangDisimpan(row)" class="row-saving-tag">Menyimpan…</span>
+                </td>
                 <td>{{ row.kategori }}</td>
                 <td class="harga">{{ formatRupiah(row.harga) }}</td>
                 <td class="row-actions">
@@ -207,6 +223,7 @@ function formatTanggal(iso) {
                     v-if="row.id"
                     type="button"
                     class="btn-ghost btn-sm"
+                    :disabled="sedangDisimpan(row)"
                     @click="$emit('ubah', row)"
                   >
                     Ubah
@@ -216,6 +233,7 @@ function formatTanggal(iso) {
                     type="button"
                     class="btn-ghost btn-sm"
                     title="Hapus dari Excel"
+                    :disabled="sedangDisimpan(row) || adaBarisSimpan"
                     @click="$emit('hapus', row)"
                   >
                     Hapus
@@ -232,20 +250,36 @@ function formatTanggal(iso) {
             v-for="row in transaksiTampil"
             :key="`m-${row.id || `${row.tanggal}-${row.nama}-${row.harga}`}`"
             class="trx-card"
-            :class="{ 'row-updated': highlightId && row.id === highlightId }"
+            :class="{
+              'row-updated': highlightId && row.id === highlightId,
+              'row-saving': sedangDisimpan(row),
+            }"
           >
             <div class="trx-card-top">
               <span class="trx-date">{{ formatTanggal(row.tanggal) }}</span>
               <span class="trx-kat">{{ row.kategori }}</span>
             </div>
-            <strong class="trx-nama">{{ row.nama }}</strong>
+            <strong class="trx-nama">
+              {{ row.nama }}
+              <span v-if="sedangDisimpan(row)" class="row-saving-tag">Menyimpan…</span>
+            </strong>
             <div class="trx-card-bottom">
               <span class="trx-harga">{{ formatRupiah(row.harga) }}</span>
               <div v-if="row.id" class="trx-actions">
-                <button type="button" class="btn-ghost btn-sm" @click="$emit('ubah', row)">
+                <button
+                  type="button"
+                  class="btn-ghost btn-sm"
+                  :disabled="sedangDisimpan(row)"
+                  @click="$emit('ubah', row)"
+                >
                   Ubah
                 </button>
-                <button type="button" class="btn-ghost btn-sm" @click="$emit('hapus', row)">
+                <button
+                  type="button"
+                  class="btn-ghost btn-sm"
+                  :disabled="sedangDisimpan(row) || adaBarisSimpan"
+                  @click="$emit('hapus', row)"
+                >
                   Hapus
                 </button>
               </div>
