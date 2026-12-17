@@ -129,6 +129,13 @@ export function gasUbahBaris(bulanYm, row, item) {
 }
 
 /** Email / Telegram ke pasangan setelah pencatatan. */
+export function gasAnalisisAnggaran(payload) {
+  return panggilGas({
+    action: 'analisis_anggaran',
+    payload,
+  });
+}
+
 export function gasNotifyPasangan(payload) {
   return panggilGas({
     action: 'notify',

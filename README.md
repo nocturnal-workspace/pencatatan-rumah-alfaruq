@@ -116,7 +116,13 @@ reksadana 1,5jt tab
 zakat 100rb ibd
 ```
 
-Singkatan: `keb` / `kei` / `tab` / `ibd`.
+Singkatan: `keb` / `kei` / `utg` / `tab` / `ibd`.
+
+## Penasehat Anggaran + Sinking Fund
+
+1. Supabase SQL Editor → jalankan [`supabase/schema_penasehat.sql`](supabase/schema_penasehat.sql) setelah `schema.sql`. Samakan email di `is_family_member`.
+2. Tempel ulang [`gas/catat.gs`](gas/catat.gs) ke Apps Script, lalu Deploy → New version. Cek `/exec?key=GAS_KEY` harus `version: 10`.
+3. Di aplikasi: pos tahunan di **Pengeluaran Tahunan**, analisis di **Penasehat Anggaran Keluarga**. Gemini hanya menerima JSON agregat, bukan daftar transaksi mentah.
 
 ## Advance: Bagikan dari bank (Share Target)
 

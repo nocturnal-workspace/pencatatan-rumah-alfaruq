@@ -653,7 +653,7 @@ async function konfirmasiStruk(index) {
   if (!item) return;
 
   if (!item.kategori) {
-    pesanError.value = 'Pilih kategori dulu (keb / kei / tab / ibd).';
+    pesanError.value = 'Pilih kategori dulu (keb / kei / utg / tab / ibd).';
     return;
   }
 
@@ -758,7 +758,7 @@ function fileToBase64(file) {
     <textarea
       v-model="teksInput"
       rows="4"
-      placeholder="Contoh:&#10;beras 75000&#10;kopi 25k kei&#10;reksadana 1,5jt tab"
+      placeholder="Contoh:&#10;beras 75000&#10;kopi 25k kei&#10;cicilan 500rb utg&#10;reksadana 1,5jt tab"
       :disabled="sedangScan || sedangSimpan"
     ></textarea>
 
@@ -900,10 +900,10 @@ function fileToBase64(file) {
             <span>Kategori</span>
             <select v-model="struk.kategori" :disabled="sedangSimpan">
               <option disabled value="">Pilih kategori</option>
-              <option v-for="kat in Object.keys(KATEGORI)" :key="kat" :value="kat">
-                {{ kat }}
-              </option>
-            </select>
+          <option v-for="kat in Object.keys(KATEGORI)" :key="kat" :value="kat">
+            {{ kat }}
+          </option>
+        </select>
           </label>
         </div>
         <div class="struk-actions">

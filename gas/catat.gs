@@ -1,7 +1,7 @@
 /**
  * Satu-satunya file Apps Script untuk aplikasi web.
  * Hapus file .gs lain di project, tempel isi ini, lalu Deploy → New version.
- * Cek: buka URL /exec?key=GAS_KEY — harus {"version":9}.
+ * Cek: buka URL /exec?key=GAS_KEY — harus {"version":10}.
  */
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -23,11 +23,13 @@ const POLA_CACHE = "pola_v1";
 const KATEGORI = {
   "Kebutuhan": ["kebutuhan", "butuh", "keb"],
   "Keinginan": ["keinginan", "ingin", "kei"],
+  "Utang/Cicilan": ["utang", "cicilan", "utg"],
   "Tabungan & Investasi": ["tabungan", "investasi", "tab"],
   "Ibadah/Sedekah": ["ibadah", "sedekah", "ibd"],
 };
 
 const KATA_KUNCI = {
+  "Utang/Cicilan": ["cicilan", "kpr", "kredit", "angsuran", "pinjaman", "paylater", "utang"],
   "Ibadah/Sedekah": ["zakat", "infaq", "infak", "sedekah", "donasi", "wakaf", "masjid", "kajian"],
   "Tabungan & Investasi": ["tabung", "tabungan", "investasi", "reksadana", "saham", "emas", "deposito"],
   "Kebutuhan": [
@@ -74,8 +76,8 @@ function doGet(e) {
   return jsonOut_({
     ok: true,
     bridge: "website",
-    version: 9,
-    hint: "doPost aktif. Auth Supabase; data Excel via GAS. Support notify.",
+    version: 10,
+    hint: "doPost aktif. Auth Supabase; data Excel via GAS. Support notify + analisis_anggaran.",
   });
 }
 
@@ -96,7 +98,7 @@ function doPost(e) {
   }
 
   return jsonOut_({
-    error: "Aksi tidak dikenal. Kirim action=ping|scan|simpan|laporan|hapus|ubah|notify.",
+    error: "Aksi tidak dikenal. Kirim action=ping|scan|simpan|laporan|hapus|ubah|notify|analisis_anggaran.",
   });
 }
 
@@ -106,7 +108,7 @@ function handleWebsiteRequest_(body) {
   }
 
   if (body.action === "ping") {
-    return jsonOut_({ ok: true, bridge: "website", version: 9 });
+    return jsonOut_({ ok: true, bridge: "website", version: 10 });
   }
 
   if (body.action === "scan" || (body.data && body.mimeType)) {
@@ -163,6 +165,14 @@ function handleWebsiteRequest_(body) {
     }
   }
 
+  if (body.action === "analisis_anggaran") {
+    try {
+      return jsonOut_(analisisAnggaranWebsite_(body));
+    } catch (err) {
+      return jsonOut_({ error: String(err.message || err) });
+    }
+  }
+
   return jsonOut_({ error: "Aksi tidak dikenal: " + (body.action || "(kosong)") });
 }
 
@@ -181,6 +191,118 @@ function notifyPasanganWebsite_(body) {
   });
 
   return { ok: true, emailed: toEmail, bridge: "website" };
+}
+
+function batasiKata_(teks, maks) {
+  const kata = String(teks || "").trim().split(/\s+/).filter(Boolean);
+  if (kata.length <= maks) return kata.join(" ");
+  return kata.slice(0, maks).join(" ");
+}
+
+function geminiTeks_(prompt) {
+  const payload = JSON.stringify({
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+  });
+
+  let pesanTerakhir = "";
+  for (let m = 0; m < MODEL_GEMINI.length; m++) {
+    const model = MODEL_GEMINI[m];
+    for (let coba = 1; coba <= 2; coba++) {
+      const res = UrlFetchApp.fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+        {
+          method: "post",
+          contentType: "application/json",
+          headers: { "x-goog-api-key": prop_("GEMINI_API_KEY") },
+          payload: payload,
+          muteHttpExceptions: true,
+        }
+      );
+
+      const kode = res.getResponseCode();
+      const json = JSON.parse(res.getContentText());
+      if (json.error) {
+        pesanTerakhir = json.error.message;
+        const sibuk = kode === 429 || kode === 503 || kode === 500 ||
+          json.error.status === "UNAVAILABLE" || json.error.status === "RESOURCE_EXHAUSTED";
+        const modelDitolak = kode === 404 || /no longer available|not found|not enabled|not supported/i.test(pesanTerakhir);
+        if (sibuk) {
+          Utilities.sleep(3000 * coba);
+          continue;
+        }
+        if (modelDitolak) break;
+        throw new Error("Gemini: " + pesanTerakhir);
+      }
+
+      const kandidat = (json.candidates || [])[0];
+      const bagian = kandidat && kandidat.content && kandidat.content.parts;
+      if (!bagian || !bagian[0] || !bagian[0].text) {
+        throw new Error("Gemini tidak memberi jawaban analisis.");
+      }
+      return JSON.parse(bagian[0].text);
+    }
+  }
+
+  throw new Error("Gemini sedang sibuk, coba lagi beberapa menit lagi. (" + pesanTerakhir + ")");
+}
+
+function analisisAnggaranWebsite_(body) {
+  const payload = body && body.payload;
+  if (!payload || typeof payload !== "object") {
+    throw new Error("Payload analisis anggaran kosong");
+  }
+  if (!payload.periode || !(Number(payload.pendapatan) > 0)) {
+    throw new Error("Periode dan pendapatan wajib ada di payload analisis");
+  }
+
+  const prompt =
+    "Anda Perencana Keuangan Keluarga. Pakai HANYA angka dan ringkasan pada JSON ini. " +
+    "Jangan menghitung ulang total dari transaksi mentah; angka sudah diagregasi aplikasi.\n" +
+    "JSON agregat:\n" + JSON.stringify(payload) + "\n" +
+    "Balas HANYA JSON dengan kunci:\n" +
+    "{\n" +
+    '  "skor_kesehatan": number 0-100,\n' +
+    '  "status_rasio": string,\n' +
+    '  "diagnosa_kebocoran": string[],\n' +
+    '  "simulasi_pemangkasan": object kategori -> rupiah bulat yang disarankan dipangkas,\n' +
+    '  "rencana_aksi_bulan_depan": string[3],\n' +
+    '  "memori_ringkas": string padat maksimal 150 kata berisi Status Tren Utama, Pos Kritis/Bocor, dan 1 Target Evaluasi Bulan Depan\n' +
+    "}\n" +
+    "Aturan:\n" +
+    "- skor dan status harus konsisten dengan sisa_cashflow, rasio kategori, utang, dan kewajiban sinking fund.\n" +
+    "- simulasi_pemangkasan memakai Rupiah pasti, bukan persen saja.\n" +
+    "- rencana_aksi_bulan_depan tepat 3 langkah konkret.\n" +
+    "- manfaatkan memori_bulan_lalu jika ada, tanpa mengarang riwayat lain.\n" +
+    "- jika catatan_khusus ada, perlakukan sebagai anomali bulan ini.";
+
+  const hasil = geminiTeks_(prompt) || {};
+  const diagnosa = Array.isArray(hasil.diagnosa_kebocoran)
+    ? hasil.diagnosa_kebocoran.map((x) => String(x))
+    : [String(hasil.diagnosa_kebocoran || "")].filter(Boolean);
+  const aksi = Array.isArray(hasil.rencana_aksi_bulan_depan)
+    ? hasil.rencana_aksi_bulan_depan.map((x) => String(x)).slice(0, 3)
+    : [];
+  const potong = {};
+  const sumberPotong = hasil.simulasi_pemangkasan && typeof hasil.simulasi_pemangkasan === "object"
+    ? hasil.simulasi_pemangkasan
+    : {};
+  Object.keys(sumberPotong).forEach((kat) => {
+    potong[kat] = Math.max(0, Math.round(Number(sumberPotong[kat]) || 0));
+  });
+
+  return {
+    ok: true,
+    bridge: "website",
+    hasil: {
+      skor_kesehatan: Math.max(0, Math.min(100, Math.round(Number(hasil.skor_kesehatan) || 0))),
+      status_rasio: String(hasil.status_rasio || hasil.status || "").trim(),
+      diagnosa_kebocoran: diagnosa,
+      simulasi_pemangkasan: potong,
+      rencana_aksi_bulan_depan: aksi,
+      memori_ringkas: batasiKata_(hasil.memori_ringkas || "", 150),
+    },
+  };
 }
 
 function gemini_(bytes, mime, namaFile) {

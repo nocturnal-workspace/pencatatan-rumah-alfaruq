@@ -1049,3 +1049,100 @@ button:disabled {
 .ringkasan-otomatis li {
   margin: 0.2rem 0;
 }
+
+.penasehat-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.penasehat-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.penasehat-form label span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.penasehat-form input,
+.penasehat-form select,
+.penasehat-form textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+  background: #fff;
+}
+
+.penasehat-catatan {
+  grid-column: 1 / -1;
+}
+
+.sinking-list,
+.riwayat-analisis {
+  margin-top: 1rem;
+}
+
+.sinking-item,
+.riwayat-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.sinking-item.lunas {
+  opacity: 0.7;
+}
+
+.sinking-beban {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+}
+
+.sinking-beban span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.analisis-hasil {
+  margin-top: 1rem;
+}
+
+.analisis-hasil h4,
+.riwayat-analisis h4 {
+  margin: 0.9rem 0 0.4rem;
+}
+
+.riwayat-item {
+  width: 100%;
+  background: transparent !important;
+  color: var(--ink) !important;
+  border: none !important;
+  border-top: 1px solid var(--border) !important;
+  border-radius: 0;
+  text-align: left;
+}
+
+.riwayat-item span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 640px) {
+  .penasehat-form {
+    grid-template-columns: 1fr;
+  }
+
+  .sinking-item,
+  .riwayat-item {
+    flex-direction: column;
+  }
+}

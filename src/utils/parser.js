@@ -6,11 +6,13 @@ export const BULAN = [
 export const KATEGORI = {
   "Kebutuhan": ["kebutuhan", "butuh", "keb"],
   "Keinginan": ["keinginan", "ingin", "kei"],
+  "Utang/Cicilan": ["utang", "cicilan", "utg"],
   "Tabungan & Investasi": ["tabungan", "investasi", "tab"],
   "Ibadah/Sedekah": ["ibadah", "sedekah", "ibd"],
 };
 
 export const KATA_KUNCI = {
+  "Utang/Cicilan": ["cicilan", "kpr", "kredit", "angsuran", "pinjaman", "paylater", "utang"],
   "Ibadah/Sedekah": ["zakat", "infaq", "infak", "sedekah", "donasi", "wakaf", "masjid", "kajian"],
   "Tabungan & Investasi": ["tabung", "tabungan", "investasi", "reksadana", "saham", "emas", "deposito"],
   "Kebutuhan": [
@@ -68,7 +70,7 @@ export function parseBaris(baris, nomor) {
       valid: false,
       error: teksKategori
         ? `Baris ${nomor}: kategori "${teksKategori}" tidak dikenal.`
-        : `Baris ${nomor}: kategori "${nama}" belum bisa ditebak (tambahkan keb/kei/tab/ibd).`
+        : `Baris ${nomor}: kategori "${nama}" belum bisa ditebak (tambahkan keb/kei/utg/tab/ibd).`
     };
   }
 

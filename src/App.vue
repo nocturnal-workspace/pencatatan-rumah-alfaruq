@@ -10,12 +10,15 @@ import {
 } from './lib/partnerNotify';
 import InputTransaksi from './components/InputTransaksi.vue';
 import LaporanBulanan from './components/LaporanBulanan.vue';
+import TargetTahunan from './components/TargetTahunan.vue';
+import PenasehatAnggaran from './components/PenasehatAnggaran.vue';
 import Pengaturan from './components/Pengaturan.vue';
 import { KATEGORI } from './utils/parser';
 
 const user = ref(null);
 const sedangCekSesi = ref(true);
 const daftarTransaksi = ref([]);
+const daftarTargetTahunan = ref([]);
 const sedangMuatData = ref(false);
 const pesanError = ref('');
 const pesanInfo = ref('');
@@ -403,6 +406,17 @@ function tutupModalAkses() {
         :savingIds="barisSedangSimpan"
         @ubah="mintaUbahTransaksi"
         @hapus="mintaHapusTransaksi"
+      />
+      <TargetTahunan
+        :userEmail="user.email"
+        :bulan="bulanDipilih"
+        @berubah="daftarTargetTahunan = $event"
+      />
+      <PenasehatAnggaran
+        :transaksi="daftarTransaksi"
+        :bulan="bulanDipilih"
+        :userEmail="user.email"
+        :targetTahunan="daftarTargetTahunan"
       />
     </div>
 
