@@ -100,6 +100,30 @@ function topPengeluaran(transaksi) {
     .map(([nama, total]) => ({ nama, total }));
 }
 
+export function hitungRingkasanUangAman(transaksiBulanIni, targetTahunanAktif, inputUser) {
+  const periode = String(inputUser?.periode || '').slice(0, 7);
+  const pendapatan = Math.max(0, bulat(inputUser?.pendapatan));
+  const { totalKeluar } = ringkasKategori(transaksiBulanIni);
+  const sinking = hitungKewajibanSinkingFund(targetTahunanAktif, periode);
+  const nominal = Math.max(0, bulat(inputUser?.nominal));
+  const tenggat = Math.max(1, Math.round(angka(inputUser?.tenggat_bulan) || 1));
+  const targetBulanan = nominal > 0 ? Math.ceil(nominal / tenggat) : 0;
+  const sinkingBulanan = sinking.kewajiban_sinking_fund_bulanan;
+  const totalKewajiban = targetBulanan + sinkingBulanan;
+  const sisaCashflow = pendapatan - totalKeluar;
+  const sisaUangAman = sisaCashflow - totalKewajiban;
+
+  return {
+    pendapatan,
+    total_keluar: totalKeluar,
+    sisa_cashflow: sisaCashflow,
+    target_utama_per_bulan: targetBulanan,
+    sinking_fund_per_bulan: sinkingBulanan,
+    total_kewajiban_bulanan: totalKewajiban,
+    sisa_uang_aman: sisaUangAman,
+  };
+}
+
 export function buatPayloadAnalisis(
   transaksiBulanIni,
   targetTahunanAktif,
@@ -112,6 +136,10 @@ export function buatPayloadAnalisis(
   const sinking = hitungKewajibanSinkingFund(targetTahunanAktif, periode);
   const nominal = Math.max(0, bulat(inputUser?.nominal));
   const tenggat = Math.max(1, Math.round(angka(inputUser?.tenggat_bulan) || 1));
+  const targetBulanan = Math.ceil(nominal / tenggat);
+  const sisaCashflow = pendapatan - totalKeluar;
+  const totalKewajiban = targetBulanan + sinking.kewajiban_sinking_fund_bulanan;
+  const sisaUangAman = sisaCashflow - totalKewajiban;
 
   return {
     periode,
@@ -119,9 +147,15 @@ export function buatPayloadAnalisis(
     ringkasan_aktual: {
       ...ringkasan,
       total_keluar: totalKeluar,
-      sisa_cashflow: pendapatan - totalKeluar,
+      sisa_cashflow: sisaCashflow,
     },
     kewajiban_sinking_fund_bulanan: sinking.kewajiban_sinking_fund_bulanan,
+    kewajiban_bulanan: {
+      target_utama_per_bulan: targetBulanan,
+      sinking_fund_per_bulan: sinking.kewajiban_sinking_fund_bulanan,
+      total_kewajiban_bulanan: totalKewajiban,
+      sisa_uang_aman: sisaUangAman,
+    },
     sinking_fund_pos: sinking.pos.map((row) => ({
       nama_pos: row.nama_pos,
       estimasi_biaya: row.estimasi_biaya,
@@ -134,7 +168,7 @@ export function buatPayloadAnalisis(
       fokus: String(inputUser?.fokus || '').trim(),
       nominal,
       tenggat_bulan: tenggat,
-      kebutuhan_nabung_per_bulan: Math.ceil(nominal / tenggat),
+      kebutuhan_nabung_per_bulan: targetBulanan,
     },
     catatan_khusus: String(inputUser?.catatan_khusus || '').trim() || null,
     memori_bulan_lalu: String(memoriBulanLalu || '').trim() || null,

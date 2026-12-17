@@ -5,6 +5,7 @@ import {
   FOKUS_GOAL,
   batasiMemori,
   buatPayloadAnalisis,
+  hitungRingkasanUangAman,
 } from '../utils/aggregator';
 import { gasTersedia, gasAnalisisAnggaran } from '../lib/gas';
 import {
@@ -28,6 +29,7 @@ const tenggat = ref('');
 const catatan = ref('');
 const sedangAnalisis = ref(false);
 const sedangSimpan = ref(false);
+const sudahTersimpan = ref(false);
 const pesanError = ref('');
 const pesanSukses = ref('');
 const payloadTerakhir = ref(null);
@@ -35,6 +37,28 @@ const hasil = ref(null);
 const riwayat = ref([]);
 const riwayatDibuka = ref(null);
 const memoriLalu = ref('');
+
+function formatRibuan(val) {
+  const n = Math.round(Number(val) || 0);
+  return n > 0 ? n.toLocaleString('id-ID') : '';
+}
+
+function parseRibuan(str) {
+  const digits = String(str || '').replace(/\D+/g, '');
+  return digits ? Number(digits) : '';
+}
+
+function onInputPendapatan(e) {
+  const n = parseRibuan(e.target.value);
+  pendapatan.value = n;
+  e.target.value = formatRibuan(n);
+}
+
+function onInputNominal(e) {
+  const n = parseRibuan(e.target.value);
+  nominal.value = n;
+  e.target.value = formatRibuan(n);
+}
 
 const formLengkap = computed(() =>
   Number(pendapatan.value) > 0
@@ -44,6 +68,73 @@ const formLengkap = computed(() =>
 );
 
 const hasilTampil = computed(() => riwayatDibuka.value?.laporan_lengkap || hasil.value);
+
+const bolehSimpan = computed(() =>
+  Boolean(hasil.value)
+  && !sedangSimpan.value
+  && !sudahTersimpan.value
+  && !riwayatDibuka.value
+);
+
+const teksTombolSimpan = computed(() => {
+  if (sedangSimpan.value) return 'Menyimpan…';
+  if (sudahTersimpan.value && !riwayatDibuka.value) return '✅ Tersimpan';
+  return 'Simpan Hasil Evaluasi';
+});
+
+const ringkasanUangAman = computed(() => {
+  const sumberRiwayat = riwayatDibuka.value?.payload_agregat;
+  if (sumberRiwayat && Number(sumberRiwayat.pendapatan) > 0) {
+    const pend = Number(sumberRiwayat.pendapatan) || 0;
+    const keluar = Number(sumberRiwayat.ringkasan_aktual?.total_keluar) || 0;
+    const sisaCashflow = sumberRiwayat.ringkasan_aktual?.sisa_cashflow != null
+      ? Number(sumberRiwayat.ringkasan_aktual.sisa_cashflow)
+      : (pend - keluar);
+    const targetBln = Number(
+      sumberRiwayat.kewajiban_bulanan?.target_utama_per_bulan
+      ?? sumberRiwayat.target_utama?.kebutuhan_nabung_per_bulan
+      ?? 0
+    );
+    const sinkingBln = Number(
+      sumberRiwayat.kewajiban_bulanan?.sinking_fund_per_bulan
+      ?? sumberRiwayat.kewajiban_sinking_fund_bulanan
+      ?? 0
+    );
+    const totalKewajiban = targetBln + sinkingBln;
+    return {
+      pendapatan: pend,
+      total_keluar: keluar,
+      sisa_cashflow: sisaCashflow,
+      target_utama_per_bulan: targetBln,
+      sinking_fund_per_bulan: sinkingBln,
+      total_kewajiban_bulanan: totalKewajiban,
+      sisa_uang_aman: sisaCashflow - totalKewajiban,
+    };
+  }
+
+  if (!(Number(pendapatan.value) > 0)) return null;
+  return hitungRingkasanUangAman(props.transaksi, props.targetTahunan, {
+    periode: props.bulan,
+    pendapatan: pendapatan.value,
+    nominal: nominal.value,
+    tenggat_bulan: tenggat.value,
+  });
+});
+
+const proporsiBar = computed(() => {
+  const r = ringkasanUangAman.value;
+  if (!r || !(r.pendapatan > 0)) return null;
+  const totalBasis = Math.max(
+    r.pendapatan,
+    r.total_keluar + r.total_kewajiban_bulanan + Math.max(0, r.sisa_uang_aman)
+  );
+  const pct = (n) => Math.max(0, Math.min(100, Math.round((n / totalBasis) * 1000) / 10));
+  return {
+    belanja: pct(r.total_keluar),
+    kewajiban: pct(r.total_kewajiban_bulanan),
+    aman: pct(Math.max(0, r.sisa_uang_aman)),
+  };
+});
 
 function normalisasiHasil(raw) {
   const data = raw && typeof raw === 'object' ? raw : {};
@@ -80,6 +171,7 @@ async function generateAnalisis() {
   }
 
   sedangAnalisis.value = true;
+  sudahTersimpan.value = false;
   pesanError.value = '';
   pesanSukses.value = '';
   riwayatDibuka.value = null;
@@ -116,7 +208,7 @@ async function generateAnalisis() {
 }
 
 async function simpanHasil() {
-  if (!hasil.value || !payloadTerakhir.value) return;
+  if (!bolehSimpan.value || !payloadTerakhir.value) return;
   sedangSimpan.value = true;
   pesanError.value = '';
   pesanSukses.value = '';
@@ -133,6 +225,7 @@ async function simpanHasil() {
       memori_ringkas: batasiMemori(hasil.value.memori_ringkas, 150),
       user_email: props.userEmail,
     });
+    sudahTersimpan.value = true;
     pesanSukses.value = 'Hasil evaluasi tersimpan.';
     await muatPendukung();
   } catch (err) {
@@ -162,6 +255,7 @@ watch(() => props.bulan, () => {
   hasil.value = null;
   payloadTerakhir.value = null;
   riwayatDibuka.value = null;
+  sudahTersimpan.value = false;
 });
 </script>
 
@@ -175,7 +269,16 @@ watch(() => props.bulan, () => {
     <div class="penasehat-form">
       <label>
         <span>Pendapatan Bersih Bulan Ini (Rp)</span>
-        <input v-model.number="pendapatan" type="number" min="1" />
+        <input
+          :value="formatRibuan(pendapatan)"
+          type="text"
+          inputmode="numeric"
+          placeholder="Contoh: 6.000.000"
+          @input="onInputPendapatan"
+        />
+        <small v-if="Number(pendapatan) > 0" class="input-helper">
+          {{ formatRupiah(pendapatan) }}
+        </small>
       </label>
       <label>
         <span>Fokus Goal</span>
@@ -186,16 +289,96 @@ watch(() => props.bulan, () => {
       </label>
       <label>
         <span>Nominal Target (Rp)</span>
-        <input v-model.number="nominal" type="number" min="1" />
+        <input
+          :value="formatRibuan(nominal)"
+          type="text"
+          inputmode="numeric"
+          placeholder="Contoh: 3.000.000"
+          @input="onInputNominal"
+        />
+        <small v-if="Number(nominal) > 0" class="input-helper">
+          {{ formatRupiah(nominal) }}
+        </small>
       </label>
       <label>
         <span>Tenggat Waktu (bulan)</span>
-        <input v-model.number="tenggat" type="number" min="1" />
+        <input v-model.number="tenggat" type="number" min="1" placeholder="Contoh: 6" />
       </label>
       <label class="penasehat-catatan">
         <span>Catatan Khusus Bulan Ini (opsional)</span>
         <textarea v-model="catatan" rows="2" placeholder="Contoh: servis besar atau biaya mendadak"></textarea>
       </label>
+    </div>
+
+    <div v-if="ringkasanUangAman" class="uang-aman-box">
+      <div class="uang-aman-head">
+        <strong>Alokasi Cashflow vs Kewajiban Bulanan</strong>
+        <span
+          class="uang-aman-badge"
+          :class="ringkasanUangAman.sisa_uang_aman >= 0 ? 'positif' : 'negatif'"
+        >
+          {{
+            ringkasanUangAman.sisa_uang_aman >= 0
+              ? `Uang aman: ${formatRupiah(ringkasanUangAman.sisa_uang_aman)}`
+              : `Defisit kewajiban: ${formatRupiah(Math.abs(ringkasanUangAman.sisa_uang_aman))}`
+          }}
+        </span>
+      </div>
+
+      <div v-if="proporsiBar" class="cashflow-bar" aria-label="Proporsi alokasi pendapatan">
+        <div
+          v-if="proporsiBar.belanja > 0"
+          class="cashflow-seg belanja"
+          :style="{ width: proporsiBar.belanja + '%' }"
+          :title="`Belanja: ${formatRupiah(ringkasanUangAman.total_keluar)}`"
+        ></div>
+        <div
+          v-if="proporsiBar.kewajiban > 0"
+          class="cashflow-seg kewajiban"
+          :style="{ width: proporsiBar.kewajiban + '%' }"
+          :title="`Kewajiban bulanan: ${formatRupiah(ringkasanUangAman.total_kewajiban_bulanan)}`"
+        ></div>
+        <div
+          v-if="proporsiBar.aman > 0"
+          class="cashflow-seg aman"
+          :style="{ width: proporsiBar.aman + '%' }"
+          :title="`Uang aman: ${formatRupiah(ringkasanUangAman.sisa_uang_aman)}`"
+        ></div>
+      </div>
+
+      <div class="uang-aman-grid">
+        <div class="uang-aman-item">
+          <span class="dot belanja"></span>
+          <div>
+            <small>Belanja · Sisa cashflow</small>
+            <strong>
+              {{ formatRupiah(ringkasanUangAman.total_keluar) }}
+              <span>(surplus {{ formatRupiah(ringkasanUangAman.sisa_cashflow) }})</span>
+            </strong>
+          </div>
+        </div>
+        <div class="uang-aman-item">
+          <span class="dot kewajiban"></span>
+          <div>
+            <small>Kewajiban bulanan</small>
+            <strong>
+              {{ formatRupiah(ringkasanUangAman.total_kewajiban_bulanan) }}
+              <span>
+                (target {{ formatRupiah(ringkasanUangAman.target_utama_per_bulan) }} + sinking fund {{ formatRupiah(ringkasanUangAman.sinking_fund_per_bulan) }})
+              </span>
+            </strong>
+          </div>
+        </div>
+        <div class="uang-aman-item">
+          <span class="dot aman"></span>
+          <div>
+            <small>Sisa “uang aman” bebas pakai / tabung</small>
+            <strong :class="{ 'text-danger': ringkasanUangAman.sisa_uang_aman < 0 }">
+              {{ formatRupiah(ringkasanUangAman.sisa_uang_aman) }}
+            </strong>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="actions">
@@ -204,11 +387,12 @@ watch(() => props.bulan, () => {
       </button>
       <button
         type="button"
-        class="btn-confirm"
-        :disabled="!hasil || sedangSimpan || Boolean(riwayatDibuka)"
+        class="btn-confirm btn-save-eval"
+        :class="{ 'is-saved': sudahTersimpan && !riwayatDibuka }"
+        :disabled="!bolehSimpan"
         @click="simpanHasil"
       >
-        {{ sedangSimpan ? 'Menyimpan…' : 'Simpan Hasil Evaluasi' }}
+        {{ teksTombolSimpan }}
       </button>
     </div>
 

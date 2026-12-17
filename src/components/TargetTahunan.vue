@@ -22,6 +22,18 @@ const menyimpan = ref(false);
 const pesanError = ref('');
 const form = ref(kosongForm());
 
+function formatRibuan(val) {
+  const n = Math.round(Number(val) || 0);
+  return n > 0 ? n.toLocaleString('id-ID') : '';
+}
+
+function onInputEstimasi(e) {
+  const digits = String(e.target.value || '').replace(/\D+/g, '');
+  const n = digits ? Number(digits) : '';
+  form.value.estimasi_biaya = n;
+  e.target.value = formatRibuan(n);
+}
+
 function kosongForm() {
   return {
     id: null,
@@ -133,8 +145,18 @@ defineExpose({ muat, daftar });
         <input v-model="form.nama_pos" type="text" placeholder="Contoh: Pajak motor" :disabled="menyimpan" />
       </label>
       <label>
-        <span>Estimasi biaya</span>
-        <input v-model.number="form.estimasi_biaya" type="number" min="0" :disabled="menyimpan" />
+        <span>Estimasi biaya (Rp)</span>
+        <input
+          :value="formatRibuan(form.estimasi_biaya)"
+          type="text"
+          inputmode="numeric"
+          placeholder="Contoh: 220.000"
+          :disabled="menyimpan"
+          @input="onInputEstimasi"
+        />
+        <small v-if="Number(form.estimasi_biaya) > 0" class="input-helper">
+          {{ formatRupiah(form.estimasi_biaya) }}
+        </small>
       </label>
       <label>
         <span>Bulan jatuh tempo</span>

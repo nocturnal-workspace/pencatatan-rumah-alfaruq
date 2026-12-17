@@ -1,7 +1,7 @@
 /**
  * Satu-satunya file Apps Script untuk aplikasi web.
  * Hapus file .gs lain di project, tempel isi ini, lalu Deploy → New version.
- * Cek: buka URL /exec?key=GAS_KEY — harus {"version":10}.
+ * Cek: buka URL /exec?key=GAS_KEY — harus {"version":11}.
  */
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -76,7 +76,7 @@ function doGet(e) {
   return jsonOut_({
     ok: true,
     bridge: "website",
-    version: 10,
+    version: 11,
     hint: "doPost aktif. Auth Supabase; data Excel via GAS. Support notify + analisis_anggaran.",
   });
 }
@@ -108,7 +108,7 @@ function handleWebsiteRequest_(body) {
   }
 
   if (body.action === "ping") {
-    return jsonOut_({ ok: true, bridge: "website", version: 10 });
+    return jsonOut_({ ok: true, bridge: "website", version: 11 });
   }
 
   if (body.action === "scan" || (body.data && body.mimeType)) {
@@ -271,6 +271,7 @@ function analisisAnggaranWebsite_(body) {
     "}\n" +
     "Aturan:\n" +
     "- skor dan status harus konsisten dengan sisa_cashflow, rasio kategori, utang, dan kewajiban sinking fund.\n" +
+    "- bandingkan sisa_cashflow dengan kewajiban_bulanan (target_utama_per_bulan + sinking_fund_per_bulan = total_kewajiban_bulanan) dan sebutkan angka pasti sisa_uang_aman yang benar-benar bebas dipakai atau ditabung bulan ini.\n" +
     "- simulasi_pemangkasan memakai Rupiah pasti, bukan persen saja.\n" +
     "- rencana_aksi_bulan_depan tepat 3 langkah konkret.\n" +
     "- manfaatkan memori_bulan_lalu jika ada, tanpa mengarang riwayat lain.\n" +
