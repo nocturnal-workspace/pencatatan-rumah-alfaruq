@@ -15,11 +15,15 @@ import PenasehatAnggaran from './components/PenasehatAnggaran.vue';
 import EstimasiGajian from './components/EstimasiGajian.vue';
 import Pengaturan from './components/Pengaturan.vue';
 import { KATEGORI } from './utils/parser';
+import { ambilTargetTahunan } from './lib/penasehat';
 
 const user = ref(null);
 const sedangCekSesi = ref(true);
 const daftarTransaksi = ref([]);
 const daftarTargetTahunan = ref([]);
+const targetTahunanDimuat = ref(false);
+const tabAktif = ref('catat'); // 'catat' | 'tahunan' | 'finansial' | 'gajian'
+const tabPernahDibuka = ref({ catat: true, tahunan: false, finansial: false, gajian: false });
 const sedangMuatData = ref(false);
 const pesanError = ref('');
 const pesanInfo = ref('');
@@ -196,6 +200,10 @@ async function logout() {
   await supabase.auth.signOut();
   user.value = null;
   daftarTransaksi.value = [];
+  daftarTargetTahunan.value = [];
+  targetTahunanDimuat.value = false;
+  tabAktif.value = 'catat';
+  tabPernahDibuka.value = { catat: true, tahunan: false, finansial: false, gajian: false };
   namaSheet.value = '';
 }
 
@@ -343,6 +351,32 @@ async function konfirmasiHapus() {
 function tutupModalAkses() {
   modalAksesDitolak.value = false;
 }
+
+async function pilihTab(nama) {
+  // Klik ulang tab sekunder kembali ke layar utama Catat
+  if (nama !== 'catat' && tabAktif.value === nama) {
+    tabAktif.value = 'catat';
+    return;
+  }
+  tabAktif.value = nama;
+  if (!tabPernahDibuka.value[nama]) {
+    tabPernahDibuka.value = { ...tabPernahDibuka.value, [nama]: true };
+  }
+  // Pastikan data sinking fund sudah tersedia saat membuka Saran Finansial lebih dulu
+  if (nama === 'finansial' && !targetTahunanDimuat.value) {
+    try {
+      daftarTargetTahunan.value = await ambilTargetTahunan();
+      targetTahunanDimuat.value = true;
+    } catch {
+      /* ditangani saat generate analisis */
+    }
+  }
+}
+
+function onTargetTahunanBerubah(daftar) {
+  daftarTargetTahunan.value = daftar || [];
+  targetTahunanDimuat.value = true;
+}
 </script>
 
 <template>
@@ -394,32 +428,116 @@ function tutupModalAkses() {
         <p>{{ toastPasangan.body }}</p>
       </div>
 
-      <InputTransaksi
-        :userEmail="user.email"
-        :bulanDipilih="bulanDipilih"
-        @tersimpan="ambilData"
-      />
-      <LaporanBulanan
-        :transaksi="daftarTransaksi"
-        :loading="sedangMuatData"
-        :bulan="bulanDipilih"
-        :highlightId="barisBaruDiubah"
-        :savingIds="barisSedangSimpan"
-        @ubah="mintaUbahTransaksi"
-        @hapus="mintaHapusTransaksi"
-      />
-      <TargetTahunan
-        :userEmail="user.email"
-        :bulan="bulanDipilih"
-        @berubah="daftarTargetTahunan = $event"
-      />
-      <PenasehatAnggaran
-        :transaksi="daftarTransaksi"
-        :bulan="bulanDipilih"
-        :userEmail="user.email"
-        :targetTahunan="daftarTargetTahunan"
-      />
-      <EstimasiGajian :bulan="bulanDipilih" />
+      <nav class="feature-nav" aria-label="Menu fitur">
+        <button
+          type="button"
+          class="feature-tile"
+          :class="{ active: tabAktif === 'catat' }"
+          :aria-pressed="tabAktif === 'catat'"
+          @click="pilihTab('catat')"
+        >
+          <span class="feature-icon icon-catat">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 3v18l2.5-1.5L9 21l3-1.5L15 21l2.5-1.5L20 21V3l-2.5 1.5L15 3l-3 1.5L9 3 6.5 4.5 4 3z" />
+              <path d="M8 9h8M8 13h8M8 17h5" />
+            </svg>
+          </span>
+          <span class="feature-label">Catat</span>
+          <small class="feature-desc">Input &amp; laporan</small>
+        </button>
+
+        <button
+          type="button"
+          class="feature-tile"
+          :class="{ active: tabAktif === 'tahunan' }"
+          :aria-pressed="tabAktif === 'tahunan'"
+          @click="pilihTab('tahunan')"
+        >
+          <span class="feature-icon icon-tahunan">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              <path d="M3 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3" />
+              <circle cx="17" cy="12" r="1.2" fill="currentColor" stroke="none" />
+            </svg>
+          </span>
+          <span class="feature-label">Bayaran Tahunan</span>
+          <small class="feature-desc">Sinking fund</small>
+        </button>
+
+        <button
+          type="button"
+          class="feature-tile"
+          :class="{ active: tabAktif === 'finansial' }"
+          :aria-pressed="tabAktif === 'finansial'"
+          @click="pilihTab('finansial')"
+        >
+          <span class="feature-icon icon-finansial">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 17l6-6 4 4 7-8" />
+              <path d="M15 7h5v5" />
+              <path d="M3 21h18" />
+            </svg>
+          </span>
+          <span class="feature-label">Saran Finansial</span>
+          <small class="feature-desc">Analisis AI</small>
+        </button>
+
+        <button
+          type="button"
+          class="feature-tile"
+          :class="{ active: tabAktif === 'gajian' }"
+          :aria-pressed="tabAktif === 'gajian'"
+          @click="pilihTab('gajian')"
+        >
+          <span class="feature-icon icon-gajian">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="17" rx="2.5" />
+              <path d="M8 2v4M16 2v4M3 9h18" />
+              <path d="M9 15l2 2 4-4" />
+            </svg>
+          </span>
+          <span class="feature-label">Estimasi Gaji</span>
+          <small class="feature-desc">Jadwal 12 bln</small>
+        </button>
+      </nav>
+
+      <section v-show="tabAktif === 'catat'">
+        <InputTransaksi
+          :userEmail="user.email"
+          :bulanDipilih="bulanDipilih"
+          @tersimpan="ambilData"
+        />
+        <LaporanBulanan
+          :transaksi="daftarTransaksi"
+          :loading="sedangMuatData"
+          :bulan="bulanDipilih"
+          :highlightId="barisBaruDiubah"
+          :savingIds="barisSedangSimpan"
+          @ubah="mintaUbahTransaksi"
+          @hapus="mintaHapusTransaksi"
+        />
+      </section>
+
+      <section v-if="tabPernahDibuka.tahunan" v-show="tabAktif === 'tahunan'">
+        <TargetTahunan
+          :userEmail="user.email"
+          :bulan="bulanDipilih"
+          @berubah="onTargetTahunanBerubah"
+        />
+      </section>
+
+      <section v-if="tabPernahDibuka.finansial" v-show="tabAktif === 'finansial'">
+        <PenasehatAnggaran
+          :transaksi="daftarTransaksi"
+          :bulan="bulanDipilih"
+          :userEmail="user.email"
+          :targetTahunan="daftarTargetTahunan"
+        />
+      </section>
+
+      <section v-if="tabPernahDibuka.gajian" v-show="tabAktif === 'gajian'">
+        <EstimasiGajian :bulan="bulanDipilih" />
+      </section>
     </div>
 
     <Pengaturan

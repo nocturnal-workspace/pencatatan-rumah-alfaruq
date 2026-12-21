@@ -1433,6 +1433,136 @@ button:disabled {
   color: var(--muted);
 }
 
+/* Navigasi fitur berbasis ikon */
+.feature-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.feature-tile {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.75rem 0.5rem;
+  border-radius: 14px;
+  background: var(--card) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--border) !important;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.feature-tile:hover {
+  background: #faf9f6 !important;
+  border-color: #cbd5d1 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(28, 26, 23, 0.06);
+}
+
+.feature-tile.active {
+  background: #f0fdfa !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 4px 14px rgba(15, 118, 110, 0.14);
+}
+
+.feature-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.feature-icon svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.feature-icon.icon-catat {
+  background: #e6f6f4;
+  color: #0f766e;
+}
+
+.feature-icon.icon-tahunan {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.feature-icon.icon-finansial {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.feature-icon.icon-gajian {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.feature-tile.active .feature-icon {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.feature-label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.feature-desc {
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.15;
+}
+
+.feature-tile.active .feature-label {
+  color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .feature-nav {
+    gap: 0.42rem;
+  }
+
+  .feature-tile {
+    padding: 0.6rem 0.3rem;
+    border-radius: 12px;
+    gap: 0.28rem;
+  }
+
+  .feature-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .feature-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .feature-label {
+    font-size: 0.72rem;
+  }
+
+  .feature-desc {
+    display: none;
+  }
+}
+
 .sinking-list,
 .riwayat-analisis {
   margin-top: 1rem;
