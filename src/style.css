@@ -1209,6 +1209,230 @@ button:disabled {
   color: var(--danger);
 }
 
+.text-ok {
+  color: #047857;
+}
+
+.gajian-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.7rem;
+  margin-bottom: 0.85rem;
+}
+
+.gajian-head h3 {
+  margin-bottom: 0.2rem;
+}
+
+.gajian-sub {
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.gajian-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gajian-year-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gajian-settings {
+  margin: 0.85rem 0 1rem;
+  padding: 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #faf9f6;
+}
+
+.gajian-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.gajian-libur-section {
+  margin-top: 0.75rem;
+}
+
+.gajian-libur-panel {
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border);
+}
+
+.gajian-libur-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+}
+
+.gajian-libur-add input[type="date"],
+.gajian-libur-add input[type="text"] {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.4rem 0.55rem;
+  background: #fff;
+  font-size: 0.88rem;
+}
+
+.gajian-libur-add input[type="text"] {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.gajian-libur-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-right: 0.25rem;
+}
+
+.gajian-libur-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+}
+
+.gajian-libur-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+}
+
+.gajian-libur-row em {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 0.78rem;
+}
+
+.row-bulan-aktif {
+  background: #ecfdf5 !important;
+}
+
+.gajian-tag-aktif {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.08rem 0.4rem;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.gajian-tgl {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gajian-badge {
+  display: inline-block;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gajian-badge.badge-hijau {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.gajian-badge.badge-kuning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.gajian-badge.badge-merah {
+  background: var(--err-bg);
+  color: var(--danger);
+}
+
+.gajian-sebab {
+  margin: 0.25rem 0 0;
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.gajian-sebab-warn {
+  margin-top: 0.2rem;
+  font-size: 0.74rem;
+  color: #b45309;
+  font-weight: 600;
+}
+
+.gajian-jeda {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gajian-jeda.jeda-panjang {
+  color: #b45309;
+  font-weight: 700;
+}
+
+.gajian-aktual-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.gajian-aktual-input {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.28rem 0.4rem;
+  font-size: 0.82rem;
+  background: #fff;
+}
+
+.gajian-aktual-status {
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.gajian-mobile-meta {
+  margin-bottom: 0.55rem;
+}
+
+.gajian-mobile-aktual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.gajian-mobile-aktual label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
 .sinking-list,
 .riwayat-analisis {
   margin-top: 1rem;

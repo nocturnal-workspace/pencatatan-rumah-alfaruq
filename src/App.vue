@@ -12,6 +12,7 @@ import InputTransaksi from './components/InputTransaksi.vue';
 import LaporanBulanan from './components/LaporanBulanan.vue';
 import TargetTahunan from './components/TargetTahunan.vue';
 import PenasehatAnggaran from './components/PenasehatAnggaran.vue';
+import EstimasiGajian from './components/EstimasiGajian.vue';
 import Pengaturan from './components/Pengaturan.vue';
 import { KATEGORI } from './utils/parser';
 
@@ -418,6 +419,7 @@ function tutupModalAkses() {
         :userEmail="user.email"
         :targetTahunan="daftarTargetTahunan"
       />
+      <EstimasiGajian :bulan="bulanDipilih" />
     </div>
 
     <Pengaturan
