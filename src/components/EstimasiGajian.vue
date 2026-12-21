@@ -62,7 +62,7 @@ const deskripsiAturan = computed(() => {
   const a = aturan.value;
   const polaTeks = a.mode === 'tanggal_tetap'
     ? `Tanggal ${a.tanggalTetap >= 31 ? 'akhir bulan' : a.tanggalTetap} (${a.arahGeser === 'maju' ? 'maju' : 'mundur'} jika libur)`
-    : `H+${a.hariKerjaKe} hari kerja awal bulan`;
+    : `H+${a.hariKerjaKe} hari kerja (gajian HK ke-${Number(a.hariKerjaKe || 0) + 1})`;
   const kerjaTeks = a.polaHariKerja === 'senin_sabtu' ? 'Senin–Sabtu' : 'Senin–Jumat';
   const cutiTeks = a.ikutCutiBersama ? 'ikut cuti bersama' : 'tanpa cuti bersama';
   return `${polaTeks} · ${kerjaTeks} · ${cutiTeks}`;
@@ -153,8 +153,8 @@ function formatTanggalBulan(iso) {
 
 function teksStatusMundur(row) {
   if (row.selisihDariPatokan === 0) return 'Tepat';
-  if (row.selisihDariPatokan > 0) return `Mundur +${row.selisihDariPatokan} hr`;
-  return `Maju ${Math.abs(row.selisihDariPatokan)} hr`;
+  if (row.selisihDariPatokan > 0) return `Mundur +${row.selisihDariPatokan} HK`;
+  return `Maju ${Math.abs(row.selisihDariPatokan)} HK`;
 }
 
 function kelasStatusMundur(row) {
@@ -255,9 +255,11 @@ function teksHitungMundur(sisa) {
 
         <template v-if="aturan.mode === 'hari_kerja_awal'">
           <label>
-            <span>Hari kerja ke- (H+)</span>
-            <input v-model.number="aturan.hariKerjaKe" type="number" min="1" max="22" />
-            <small class="hint">Contoh: 4 = H+4 hari kerja (lewat akhir pekan & tanggal merah)</small>
+            <span>Jeda hari kerja (H+)</span>
+            <input v-model.number="aturan.hariKerjaKe" type="number" min="0" max="22" />
+            <small class="hint">
+              H+{{ aturan.hariKerjaKe || 0 }} = melewati {{ aturan.hariKerjaKe || 0 }} hari kerja dulu, gajian jatuh di hari kerja ke-{{ Number(aturan.hariKerjaKe || 0) + 1 }} (lewat akhir pekan &amp; tanggal merah)
+            </small>
           </label>
         </template>
         <template v-else>

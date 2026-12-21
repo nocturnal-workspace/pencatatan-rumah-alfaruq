@@ -123,13 +123,13 @@ function hitungSatuBulan(tahun, bulanIndex, aturan, petaLibur) {
       dilewati.push({
         tanggal: iso,
         alasan: liburNama || NAMA_HARI[cur.getDay()],
-        adalahTanggalMerah: Boolean(liburNama),
+        adalahTanggalMerah: Boolean(liburNama) && kerjaMingguan,
       });
       cur.setDate(cur.getDate() + arah);
       pengaman++;
     }
 
-    // Bandingkan jika tanpa tanggal merah (hanya akhir pekan)
+    // Bandingkan jika tanpa tanggal merah (hanya melewati hari libur mingguan)
     const tanpaMerah = new Date(patokan.getFullYear(), patokan.getMonth(), patokan.getDate());
     let pengaman2 = 0;
     while (!adalahHariKerjaMingguan(tanpaMerah, pola) && pengaman2 < 10) {
@@ -138,23 +138,24 @@ function hitungSatuBulan(tahun, bulanIndex, aturan, petaLibur) {
     }
 
     const isoEstimasi = keIsoTanggal(cur);
-    const isoPatokan = keIsoTanggal(patokan);
     const isoTanpaMerah = keIsoTanggal(tanpaMerah);
+    const mundurHk = dilewati.filter((d) => d.adalahTanggalMerah).length;
 
     return {
       tanggalEstimasi: isoEstimasi,
-      tanggalPatokan: isoPatokan,
-      selisihDariPatokan: selisihHariKalender(isoPatokan, isoEstimasi) || 0,
-      mundurKarenaTanggalMerah: Math.abs(selisihHariKalender(isoTanpaMerah, isoEstimasi) || 0),
+      tanggalPatokan: isoTanpaMerah,
+      selisihDariPatokan: mundurHk * arah,
+      mundurKarenaTanggalMerah: mundurHk,
       dilewati,
     };
   }
 
-  // Default: mode === 'hari_kerja_awal' (H+N hari kerja, dihitung dari tgl 1 bulan berjalan)
-  const targetHk = Math.min(Math.max(1, Math.round(Number(aturan.hariKerjaKe) || 4)), 22);
-  const patokan = new Date(tahun, bulanIndex, Math.min(targetHk, hariTerakhirBulan));
+  // Default: mode === 'hari_kerja_awal' (H+N = melewati N hari kerja dulu, gajian di hari kerja ke-(N+1))
+  // Sabtu & Minggu (atau Minggu saja untuk 6 hari kerja) TIDAK dihitung sama sekali.
+  const lewatiHk = Math.min(Math.max(0, Math.round(Number(aturan.hariKerjaKe ?? 4))), 22);
+  const targetHk = lewatiHk + 1;
 
-  // Hitung tanggal estimasi (melewati akhir pekan + tanggal merah)
+  // Hitung tanggal estimasi (Sabtu-Minggu tidak dihitung; tanggal merah di hari kerja dilewati)
   const cur = new Date(tahun, bulanIndex, 1);
   let hk = 0;
   const dilewati = [];
@@ -166,18 +167,19 @@ function hitungSatuBulan(tahun, bulanIndex, aturan, petaLibur) {
     if (kerjaMingguan && !liburNama) {
       hk++;
       if (hk === targetHk) break;
-    } else {
+    } else if (kerjaMingguan && liburNama) {
+      // Hanya tanggal merah yang jatuh di hari kerja yang dihitung sebagai penyebab mundur
       dilewati.push({
         tanggal: iso,
-        alasan: liburNama || NAMA_HARI[cur.getDay()],
-        adalahTanggalMerah: Boolean(liburNama),
+        alasan: liburNama,
+        adalahTanggalMerah: true,
       });
     }
     cur.setDate(cur.getDate() + 1);
     pengaman++;
   }
 
-  // Hitung jika tanpa tanggal merah (akhir pekan saja) untuk mengukur dampak tanggal merah murni
+  // Patokan normal = hari kerja ke-(N+1) tanpa tanggal merah (Sabtu-Minggu tetap tidak dihitung)
   const curTanpaMerah = new Date(tahun, bulanIndex, 1);
   let hk2 = 0;
   let pengaman2 = 0;
@@ -191,14 +193,14 @@ function hitungSatuBulan(tahun, bulanIndex, aturan, petaLibur) {
   }
 
   const isoEstimasi = keIsoTanggal(cur);
-  const isoPatokan = keIsoTanggal(patokan);
   const isoTanpaMerah = keIsoTanggal(curTanpaMerah);
+  const mundurHk = dilewati.length;
 
   return {
     tanggalEstimasi: isoEstimasi,
-    tanggalPatokan: isoPatokan,
-    selisihDariPatokan: selisihHariKalender(isoPatokan, isoEstimasi) || 0,
-    mundurKarenaTanggalMerah: Math.max(0, selisihHariKalender(isoTanpaMerah, isoEstimasi) || 0),
+    tanggalPatokan: isoTanpaMerah,
+    selisihDariPatokan: mundurHk,
+    mundurKarenaTanggalMerah: mundurHk,
     dilewati,
   };
 }
